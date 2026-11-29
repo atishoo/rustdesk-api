@@ -1,8 +1,17 @@
 package admin
 
+import "github.com/lejianwen/rustdesk-api/v2/model"
+
 type PeerForm struct {
 	RowId uint    `json:"row_id"`
 	Alias *string `json:"alias"`
+}
+
+type DeviceCredentialForm struct {
+	Id        model.DeviceIdentity `json:"id"`
+	Salt      string               `json:"salt"`
+	PeerKey   string               `json:"peer_key"`
+	Challenge string               `json:"challenge"`
 }
 
 type PeerBatchDeleteForm struct {

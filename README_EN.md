@@ -203,7 +203,6 @@ Upgrade existing configuration from the `rustdesk` root to `capylink`, and renam
 | CAPYLINK_API_CAPYLINK_RELAY_SERVER                     | capylink relay server address                                                                                                                       | 192.168.1.66:21117            |
 | CAPYLINK_API_CAPYLINK_API_SERVER                       | capylink API server address                                                                                                                         | http://192.168.1.66:21114     |
 | CAPYLINK_API_CAPYLINK_KEY                              | capylink key                                                                                                                                        | 123456789                     |
-| CAPYLINK_API_CAPYLINK_KEY_FILE                         | capylink key file                                                                                                                                   | `./conf/data/id_ed25519.pub`  |
 | CAPYLINK_API_CAPYLINK<br/>_WEBCLIENT_MAGIC_QUERYONLINE | New online query method is enabled in the web client v2; '1': Enabled, '0': Disabled, not enabled by default                                        | `0`                           |
 | CAPYLINK_API_CAPYLINK_WS_HOST                          | Custom Websocket Host                                                                                                                               | `wss://192.168.1.123:1234`    |
 | ----JWT----                                            | --------                                                                                                                                            | --------                      |
@@ -292,6 +291,8 @@ After the UltraPro branch build completes, deploy the multi-architecture image `
 #### Running with Compose
 
 Use this repository's `docker-compose.yaml` to run the API, management console, and separate ID Server and Relay Server. Environment variable names are listed in that file and the configuration table above.
+
+Set `CAPYLINK_API_CAPYLINK_KEY` in the Compose `.env` to the full hbbs public key, including any trailing `=`. For a fresh deployment, set the three service addresses, then run `CAPYLINK_API_CAPYLINK_KEY=bootstrap docker compose up -d --wait hbbs` to start signaling and relay. Once hbbs has generated the key, read it with `docker exec hbbs cat /data/id_ed25519.pub`, save it in `.env`, and run `docker compose up -d`.
 
 ## Others
 

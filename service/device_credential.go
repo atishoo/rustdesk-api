@@ -4,6 +4,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -146,6 +147,40 @@ func (ps *PeerService) ResolveDeviceCredential(token string, id model.DeviceIden
 	if err != nil {
 		return nil, err
 	}
+	return resolveDeviceCredential(aead, caller.UserId, id, salt, peerKey, func() error {
+		_, err := deviceCredentialSession(token)
+		return err
+	})
+}
+
+func (ps *PeerService) ResolveDeviceCredentialChallenge(token string, userID uint, id model.DeviceIdentity, salt, peerKey, challenge string) (string, error) {
+	aead, err := deviceCredentialCipher()
+	if err != nil {
+		return "", err
+	}
+	if userID == 0 || id == "" || len(id) > 256 || salt == "" || len(salt) > 256 ||
+		challenge == "" || len(challenge) > 256 || !validDeviceCredentialValue(peerKey) {
+		return "", ErrDeviceCredentialInvalid
+	}
+	credential, err := resolveDeviceCredential(aead, userID, id, salt, peerKey, func() error {
+		user, session := AllService.UserService.InfoByAccessToken(token)
+		if user.Id != userID || !AllService.UserService.CheckUserEnable(user) || session.DeviceId != "" || session.DeviceUuid != "" {
+			return ErrDeviceCredentialForbidden
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	passwordHash, err := base64.StdEncoding.DecodeString(credential.PasswordHash)
+	if err != nil {
+		return "", err
+	}
+	response := sha256.Sum256(append(passwordHash, challenge...))
+	return base64.StdEncoding.EncodeToString(response[:]), nil
+}
+
+func resolveDeviceCredential(aead cipher.AEAD, userID uint, id model.DeviceIdentity, salt, peerKey string, verify func() error) (*DeviceCredential, error) {
 	var peers []model.Peer
 	if err := DB.Where("id = ? AND identity_confirmed = TRUE", id).Limit(2).Find(&peers).Error; err != nil {
 		return nil, err
@@ -154,12 +189,12 @@ func (ps *PeerService) ResolveDeviceCredential(token string, id model.DeviceIden
 		return nil, ErrDeviceCredentialNotFound
 	}
 	peer := peers[0]
-	if peer.UserId != caller.UserId {
+	if peer.UserId != userID {
 		return nil, ErrDeviceCredentialForbidden
 	}
 	var sessions []model.UserToken
 	if err := DB.Where("user_id = ? AND device_id = ? AND device_uuid = ? AND expired_at >= ? AND device_credential <> ''",
-		caller.UserId, peer.Id, peer.Uuid, time.Now().Unix()).Order("id DESC").Find(&sessions).Error; err != nil {
+		userID, peer.Id, peer.Uuid, time.Now().Unix()).Order("id DESC").Find(&sessions).Error; err != nil {
 		return nil, err
 	}
 	for _, session := range sessions {
@@ -181,13 +216,13 @@ func (ps *PeerService) ResolveDeviceCredential(token string, id model.DeviceIden
 			continue
 		}
 		// Recheck both live sessions and device ownership after decrypting; revoked sessions are not credential grants.
-		if _, err := deviceCredentialSession(token); err != nil {
+		if err := verify(); err != nil {
 			return nil, err
 		}
 		var count int64
 		if err := DB.Model(&model.UserToken{}).Where("user_tokens.id = ? AND user_tokens.token = ? AND user_tokens.expired_at >= ? AND user_tokens.device_credential = ?",
 			session.Id, session.Token, time.Now().Unix(), session.DeviceCredential).
-			Where("EXISTS (SELECT 1 FROM peers WHERE peers.id = ? AND peers.uuid = ? AND peers.user_id = ? AND peers.identity_confirmed = TRUE)", peer.Id, peer.Uuid, caller.UserId).
+			Where("EXISTS (SELECT 1 FROM peers WHERE peers.id = ? AND peers.uuid = ? AND peers.user_id = ? AND peers.identity_confirmed = TRUE)", peer.Id, peer.Uuid, userID).
 			Where("NOT EXISTS (SELECT 1 FROM peers AS other_peer WHERE other_peer.id = ? AND other_peer.uuid <> ? AND other_peer.identity_confirmed = TRUE)", peer.Id, peer.Uuid).
 			Count(&count).Error; err != nil {
 			return nil, err

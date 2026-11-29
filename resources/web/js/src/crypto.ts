@@ -12,6 +12,10 @@ export function decodeBase64(value: string) {
   return sodium.from_base64(value, sodium.base64_variants.ORIGINAL);
 }
 
+export function encodeBase64(value: Uint8Array) {
+  return sodium.to_base64(value, sodium.base64_variants.ORIGINAL);
+}
+
 export function genBoxKeyPair() {
   const pair = sodium.crypto_box_keypair();
   return [pair.privateKey, pair.publicKey];

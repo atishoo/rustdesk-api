@@ -227,7 +227,6 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 | CAPYLINK_API_CAPYLINK_RELAY_SERVER                     | 卡皮远控的relay服务器地址                                                            | 192.168.1.66:21117           |
 | CAPYLINK_API_CAPYLINK_API_SERVER                       | 卡皮远控的api服务器地址                                                              | http://192.168.1.66:21114    |
 | CAPYLINK_API_CAPYLINK_KEY                              | 卡皮远控的key                                                                   | 123456789                    |
-| CAPYLINK_API_CAPYLINK_KEY_FILE                         | 卡皮远控存放key的文件                                                               | `./conf/data/id_ed25519.pub` |
 | CAPYLINK_API_CAPYLINK_WEBCLIENT<br/>_MAGIC_QUERYONLINE | Web client v2 中是否启用新的在线状态查询方法; `1`:启用,`0`:不启用,默认不启用                            | `0`                          |
 | CAPYLINK_API_CAPYLINK_WS_HOST                          | 自定义Websocket Host                                                              | `wss://192.168.1.123:1234`   |
 | ----JWT配置----                                          | --------                                                                       | --------                     |
@@ -314,6 +313,8 @@ UltraPro 分支构建完成后，可直接部署多架构镜像 `ghcr.io/atishoo
 #### 使用 Compose 运行
 
 使用本仓库的 `docker-compose.yaml` 启动 API、管理控制台和独立的 ID Server、Relay Server。环境变量名称见该文件及上方配置表。
+
+在 Compose 同目录的 `.env` 中设置 `CAPYLINK_API_CAPYLINK_KEY`，值为 hbbs 的完整公钥（包括末尾的 `=`）。全新部署填好三个服务地址后，可先运行 `CAPYLINK_API_CAPYLINK_KEY=bootstrap docker compose up -d --wait hbbs` 启动信令和中继。等 hbbs 生成公钥后，用 `docker exec hbbs cat /data/id_ed25519.pub` 读取公钥，保存到 `.env` 后运行 `docker compose up -d`。
 
 ## 其他
 

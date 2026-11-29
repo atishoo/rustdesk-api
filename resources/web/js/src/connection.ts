@@ -2,7 +2,7 @@ import Websock from "./websock";
 import * as message from "./message.js";
 import * as rendezvous from "./rendezvous.js";
 import { loadVp9 } from "./codec";
-import { decodeSharedPassword } from "./ljw";
+import { decodeSharedPassword, resolveManagedCredential } from "./ljw";
 import * as sha256 from "fast-sha256";
 import * as crypto from "./crypto";
 import { decompress, getWebClientUri, mapKey, matchesRendezvous, mixedContentWebSocketError, PORT, proxyIdPath, sleep, websocketScheme } from "./common";
@@ -65,6 +65,7 @@ export default class Connection {
   _managedSessionCheck: AbortController | undefined;
   _managedToken: string | undefined;
   _managedPasswordAttempt: string | undefined;
+  _managedPeerKey: Uint8Array | undefined;
   _ordinaryAccountToken: string | null = null;
   _ordinaryNetwork?: { server: string | null; key: string | null };
   _startGeneration = 0;
@@ -105,6 +106,7 @@ export default class Connection {
     this._peerInfo = undefined;
     this._firstFrame = false;
     this._hash = undefined;
+    this._managedPeerKey = undefined;
     const managedTarget = this.runtime.managedTarget;
     const sharedTarget = this.runtime.sharedTarget;
     if (this.runtime.mode === "managed" && (!id || !managedTarget || managedTarget.id !== id)) throw new Error("受管远程配置不可用");
@@ -390,7 +392,29 @@ export default class Connection {
     });
     ws.sendMessage({ public_key });
     ws.setSecretKey(secret_key);
+    if (this._ws === ws && this._managedTarget?.key) this._managedPeerKey = pk;
 
+    return true;
+  }
+
+  private async tryManagedCredential(ws: Websock): Promise<boolean> {
+    const peerKey = this._managedPeerKey;
+    const hash = this._hash;
+    const token = this._managedToken;
+    if (!peerKey || !hash || !token) return false;
+
+    this._managedPeerKey = undefined;
+    const answer = this.runtime.readManagedToken() === token
+      ? await resolveManagedCredential(token, this.deviceId(), hash, crypto.encodeBase64(peerKey))
+      : null;
+    if (this._ws !== ws) return true;
+    if (answer === null || this.runtime.readManagedToken() !== token) {
+      this.close();
+      this.msgbox("error", "Login Error", managedSessionChanged.message);
+      return true;
+    }
+    if (!answer) return false;
+    this._sendLoginMessage(answer);
     return true;
   }
 
@@ -399,7 +423,7 @@ export default class Connection {
       const msg = (await ws.next()) as message.Message;
       if (this._ws !== ws) return;
       if (msg?.hash) {
-        this._hash = msg?.hash;
+        this._hash = msg.hash;
         if (this._sharedTarget) {
           const sharedPassword = this._sharedTarget.passwordBase64;
           if (sharedPassword && !this._sharePasswordTried) {
@@ -413,6 +437,7 @@ export default class Connection {
           this._password = Uint8Array.from(JSON.parse("[" + tmp + "]"));
           this.setOption('tmppwd', '')
         }
+        if (!this._password && await this.tryManagedCredential(ws)) continue;
         if (!this._password)
           this.msgbox("input-password", "Password Required", "");
         this.login();
@@ -439,6 +464,7 @@ export default class Connection {
             if (this._managedTarget && managedPasswordAttempt) {
               this.runtime.saveManagedPassword(this._managedTarget, undefined, managedPasswordAttempt);
               delete this._options.password;
+              if (await this.tryManagedCredential(ws)) continue;
             }
             this.msgbox(
               "re-input-password",
@@ -449,6 +475,7 @@ export default class Connection {
             this.msgbox("error", "Login Error", r.error);
           }
         } else if (r.peer_info) {
+          this._managedPeerKey = undefined;
           this.handlePeerInfo(r.peer_info);
         }
       } else if (msg?.video_frame) {
@@ -501,6 +528,7 @@ export default class Connection {
     this._managedSessionCheck?.abort();
     this._managedSessionCheck = undefined;
     this._managedToken = undefined;
+    this._managedPeerKey = undefined;
     this._msgs = [];
     clearInterval(this._interval);
     this._ws?.close();

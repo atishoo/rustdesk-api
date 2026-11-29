@@ -95,6 +95,38 @@ func (ct *Peer) UpdateAlias(c *gin.Context) {
 	}
 }
 
+// ResolveDeviceCredential 返回当前账号设备的免密挑战响应。
+// @Tags 我的设备
+// @Summary 解析设备免密凭据
+// @Accept json
+// @Produce json
+// @Param body body admin.DeviceCredentialForm true "设备身份和认证挑战"
+// @Success 200 {object} response.Response{data=string}
+// @Router /admin/my/peer/device-credential [post]
+// @Security token
+func (ct *Peer) ResolveDeviceCredential(c *gin.Context) {
+	if global.Config.App.WebClient != 1 {
+		response.Fail(c, 101, "Web Client is disabled")
+		return
+	}
+	var form admin.DeviceCredentialForm
+	if err := c.ShouldBindJSON(&form); err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	u := service.AllService.UserService.CurUser(c)
+	token := c.GetString("token")
+	answer, err := service.AllService.PeerService.ResolveDeviceCredentialChallenge(token, u.Id, form.Id, form.Salt, form.PeerKey, form.Challenge)
+	switch {
+	case errors.Is(err, service.ErrDeviceCredentialInvalid), errors.Is(err, service.ErrDeviceCredentialForbidden), errors.Is(err, service.ErrDeviceCredentialNotFound):
+		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
+	case err != nil:
+		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
+	default:
+		response.Success(c, answer)
+	}
+}
+
 // BatchUpdateTags replaces the account tags for the selected devices.
 // @Tags 我的设备
 // @Summary 批量更新设备标签

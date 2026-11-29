@@ -1,4 +1,5 @@
 import {matchesRendezvous, translate} from './common'
+import {decodeBase64} from './crypto'
 
 function stringToUint8Array(str) {
     var arr = [];
@@ -131,6 +132,31 @@ export function saveManagedPassword(target, password, expectedPassword, session 
     }
     if (navigator.locks) void navigator.locks.request(key, update).catch(() => undefined)
     else update()
+}
+
+export async function resolveManagedCredential(token, id, { salt, challenge }, peerKey) {
+    if (!salt || !challenge) return
+    try {
+        const response = await fetch(new URL('/api/admin/my/peer/device-credential', location.origin), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'api-token': token },
+            body: JSON.stringify({ id, salt, peer_key: peerKey, challenge }),
+            // Send the page Origin even under a no-referrer policy.
+            mode: 'cors',
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(5000),
+        })
+        if (response.status === 401) return null
+        if (!response.ok) return
+        const result = await response.json()
+        if (result?.code !== 0 || typeof result.data !== 'string') return
+        const answer = decodeBase64(result.data)
+        if (answer.length === 32) return answer
+    } catch {
+        return
+    }
 }
 
 let serverConfigRequest
