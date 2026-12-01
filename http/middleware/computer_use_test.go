@@ -1,0 +1,40 @@
+package middleware
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/global"
+)
+
+func TestComputerUseTransportRequiresHTTPS(t *testing.T) {
+	previousProxies := global.Config.Gin.TrustProxy
+	t.Cleanup(func() { global.Config.Gin.TrustProxy = previousProxies })
+	global.Config.Gin.TrustProxy = "192.0.2.5"
+	engine := gin.New()
+	engine.POST("/poll", ComputerUseTransport(), func(c *gin.Context) {
+		c.Status(http.StatusNoContent)
+	})
+	for _, test := range []struct {
+		name, scheme, remote, forwarded string
+		status                          int
+	}{
+		{"plain HTTP", "http", "192.0.2.5:1234", "http", http.StatusForbidden},
+		{"untrusted forwarded header", "http", "192.0.2.6:1234", "https", http.StatusForbidden},
+		{"trusted TLS proxy", "http", "192.0.2.5:1234", "https", http.StatusNoContent},
+		{"direct TLS", "https", "192.0.2.6:1234", "", http.StatusNoContent},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, test.scheme+"://capylink.example/poll", nil)
+			req.RemoteAddr = test.remote
+			req.Header.Set("X-Forwarded-Proto", test.forwarded)
+			response := httptest.NewRecorder()
+			engine.ServeHTTP(response, req)
+			if response.Code != test.status {
+				t.Fatalf("got HTTP %d, want HTTP %d", response.Code, test.status)
+			}
+		})
+	}
+}

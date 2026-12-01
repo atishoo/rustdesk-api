@@ -65,6 +65,8 @@
 
 配置本部署的 API 地址后，在客户端账户页面登录；登录后可使用地址簿访问已授权的设备。
 
+远程 Computer Use 的 HTTPS 配置、设备登记和真机验收见 [远程 Computer Use](docs/COMPUTER-USE-ZH.md)。
+
 ### IP 归属地
 
 API 使用 [ip2region 官方 Go 实现](https://github.com/lionsoul2014/ip2region/tree/cba49ef11b4051bc25334a3c5712715d636de90d/binding/golang)离线查询 IPv4 和 IPv6，不请求第三方定位服务。登录日志、连接审计、文件审计及设备最近心跳在写入 IP 时同步保存归属地，控制台直接展示保存的值。黑白名单、流量统计、IP 封禁和 IP 变更命令中的地址也会保存至 `ip_locations` 并显示归属地。服务器地址、可信代理和直连目标仍按连接配置处理。

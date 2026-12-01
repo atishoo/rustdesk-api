@@ -110,6 +110,9 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	if _, err := rowVal.Capylink.DeviceCredentialKeyBytes(); err != nil {
 		panic(err)
 	}
+	if err := rowVal.Capylink.ValidateComputerUseDevices(); err != nil {
+		panic(err)
+	}
 	if address := strings.TrimSpace(rowVal.Capylink.WebclientShareApiServer); address != "" {
 		base, err := url.Parse(address)
 		if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || strings.ContainsAny(address, "?#") {

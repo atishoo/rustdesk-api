@@ -46,6 +46,7 @@ postgresql:
   time-zone: "Asia/Shanghai" # Time zone for PostgreSQL connection
 
 capylink:
+  computer-use-devices: [] # 部署方固定的设备 ID、UUID、账号 ID 和 Ed25519 公钥。
   device-credential-key: "" # 标准 Base64 编码的 32 字节独立加密密钥；为空时关闭同账号设备免输密码。
   id-server: "192.168.1.66:21116"
   relay-server: "192.168.1.66:21117"

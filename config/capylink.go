@@ -30,6 +30,29 @@ type Capylink struct {
 	WebclientShareApiServer   string `mapstructure:"webclient-share-api-server"`
 	WsHost                    string `mapstructure:"ws-host"`
 	DeviceCredentialKey       string `mapstructure:"device-credential-key"`
+
+	ComputerUseDevices []ComputerUseDevice `mapstructure:"computer-use-devices"`
+}
+
+type ComputerUseDevice struct {
+	ID        string `mapstructure:"device-id"`
+	UUID      string `mapstructure:"device-uuid"`
+	OwnerID   uint   `mapstructure:"owner-id"`
+	PublicKey string `mapstructure:"public-key"`
+}
+
+func (rd *Capylink) ValidateComputerUseDevices() error {
+	seen := make(map[[2]string]bool, len(rd.ComputerUseDevices))
+	for i, device := range rd.ComputerUseDevices {
+		key, err := base64.StdEncoding.Strict().DecodeString(device.PublicKey)
+		identity := [2]string{device.ID, device.UUID}
+		if device.ID == "" || len(device.ID) > 256 || device.UUID == "" || len(device.UUID) > 256 ||
+			device.OwnerID == 0 || err != nil || len(key) != ed25519.PublicKeySize || seen[identity] {
+			return fmt.Errorf("invalid capylink.computer-use-devices entry %d", i+1)
+		}
+		seen[identity] = true
+	}
+	return nil
 }
 
 func (rd *Capylink) DeviceCredentialKeyBytes() ([]byte, error) {

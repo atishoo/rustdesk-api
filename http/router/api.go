@@ -72,6 +72,14 @@ func ApiInit(g *gin.Engine) {
 		frg.POST("/audit/file", au.AuditFile)
 	}
 
+	{
+		group := frg.Group("/computer-use", middleware.ComputerUseTransport(), middleware.RustAuth())
+		computerUse := &api.ComputerUse{}
+		group.POST("/request", computerUse.Request)
+		group.POST("/poll", computerUse.Poll)
+		group.POST("/result", computerUse.Result)
+		group.POST("/cancel", computerUse.Cancel)
+	}
 	frg.Use(middleware.RustAuth())
 	{
 		peer := &api.Peer{}
