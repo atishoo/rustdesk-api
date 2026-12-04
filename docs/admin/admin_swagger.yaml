@@ -1227,27 +1227,6 @@ paths:
       summary: 文件日志列表
       tags:
       - 文件日志
-  /admin/config/admin:
-    get:
-      consumes:
-      - application/json
-      description: ADMIN服务配置
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: ADMIN服务配置
-      tags:
-      - ADMIN
   /admin/config/app:
     get:
       consumes:

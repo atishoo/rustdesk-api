@@ -61,7 +61,7 @@
 
 
 ### API 服务 
-基本实现了PC端基础的接口。支持Personal版本接口，可以通过配置文件`capylink.personal`或环境变量`CAPYLINK_API_CAPYLINK_PERSONAL`来控制是否启用
+基本实现了PC端基础的接口。支持Personal版本接口。
 
 配置本部署的 API 地址后，在客户端账户页面登录；登录后可使用地址簿访问已授权的设备。
 
@@ -128,7 +128,7 @@ App 登录后将账号状态同步给被控端后台服务，由后台每 30 秒
 9. 文件传输日志
 10. 服务配置与命令
 
-    - **服务配置**：在侧栏打开“服务配置”，核对 API、ID Server、Relay Server 和控制台配置。
+    - **服务配置**：在侧栏打开“服务配置”，核对 API、ID Server、Relay Server、应用和 LDAP 配置。
     - **简单命令**：打开“服务命令” → “简单”，通过表单读取或设置服务参数。
     - **高级命令**：打开“服务命令” → “高级”，选择目标服务、发送命令并管理自定义命令。
 
@@ -137,6 +137,8 @@ App 登录后将账号状态同步给被控端后台服务，由后台每 30 秒
 设备由 App 连接本服务后注册、上报产生；管理控制台只维护已上报设备的别名，不提供手工新增或 CSV 导入、导出。个人设备标签仍由所属账号管理。
 
 ### Web Client:
+
+网页远程和分享入口随 API 一同提供。发起远程连接前须登录账号。
 
 配套控制台的“远程”页直接使用页面组件和 Canvas 控制在线设备，支持单台、多台、网页全屏和浏览器全屏。控制台通过 `/webclient/js/dist/remote.js` 加载共享远程核心，每个会话独立持有连接、视频解码器、音频和输入状态，不加载 Flutter 界面或 iframe。核心在连接前使用同源账号接口核对会话、服务地址和公钥，再读取该账号、设备和路由下记住的密码；网络配置直接使用服务端下发的 WebSocket 入口（优先 `ws_host`，未配置时使用 `id_server`）、公钥和 Relay；账号 API 核对通过且端点、公钥匹配后，WS 与 WSS 信令都携带已验证的账号令牌，最终发给中继的请求不携带账号令牌。
 
@@ -198,7 +200,6 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 |--------------------------------------------------------|--------------------------------------------------------------------------------|------------------------------|
 | TZ                                                     | 时区                                                                             | Asia/Shanghai                |
 | CAPYLINK_API_LANG                                      | 语言                                                                             | `en`,`zh-CN`                 |
-| CAPYLINK_API_APP_WEB_CLIENT                            | 是否启用web-client; 1:启用,0:不启用; 默认启用                                               | 1                            |
 | CAPYLINK_API_APP_ADMIN_ORIGINS                         | 可信管理控制台 Origin，多个用英文逗号分隔，默认为空 | `http://127.0.0.1:5174` |
 | CAPYLINK_API_APP_SHOW_SWAGGER                          | 是否可见swagger文档;`1`显示，`0`不显示，默认`0`不显示                                            | `1`                          |
 | CAPYLINK_API_APP_TOKEN_EXPIRE                          | token有效时长                                                                      | `168h`                       |
@@ -210,14 +211,12 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 | CAPYLINK_API_SMTP_PORT                                 | SMTP 端口                                                                        | `465`                       |
 | CAPYLINK_API_SMTP_CRYPTO                               | SMTP 加密方式，465 端口使用 `ssl`                                                | `ssl`                       |
 | -----ADMIN配置-----                                      | ----------                                                                     | ----------                   |
-| CAPYLINK_API_ADMIN_TITLE                               | 后台标题                                                                           | `capylink Api Admin`         |
 | -----GIN配置-----                                        | ----------                                                                     | ----------                   |
 | CAPYLINK_API_GIN_TRUST_PROXY                           | 信任的代理 IP 列表，以 `,` 分隔，默认为空。反向代理部署时填入实际代理地址，登录保护才能按客户端 IP 分别计数 | 192.168.1.2,192.168.1.3 |
 | -----GORM配置-----                                       | ----------                                                                     | ---------------------------  |
 | CAPYLINK_API_GORM_TYPE                                 | 数据库类型sqlite或者mysql，默认sqlite                                                    | sqlite                       |
 | CAPYLINK_API_GORM_MAX_IDLE_CONNS                       | 数据库最大空闲连接数                                                                     | 10                           |
 | CAPYLINK_API_GORM_MAX_OPEN_CONNS                       | 数据库最大打开连接数                                                                     | 100                          |
-| CAPYLINK_API_CAPYLINK_PERSONAL                         | 是否启用个人版API， 1:启用,0:不启用； 默认启用                                                   | 1                            |
 | -----MYSQL配置-----                                      | ----------                                                                     | ----------                   |
 | CAPYLINK_API_MYSQL_USERNAME                            | mysql用户名                                                                       | root                         |
 | CAPYLINK_API_MYSQL_PASSWORD                            | mysql密码                                                                        | 111111                       |
@@ -289,6 +288,7 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
    docker build -f Dockerfile.dev --build-context capylink-web=../rustdesk-web .
    ```
    定制客户端可以在 GitHub Actions 仓库变量、Compose 环境或 `docker build --build-arg` 中设置 `VITE_NATIVE_CLIENT_SCHEME`，值为已注册的客户端协议名。
+   控制台标题使用构建变量 `VITE_CONSOLE_TITLE`，默认显示「管理控制台」。发布包从 API 仓库的 GitHub Actions 变量读取该值，开发镜像可通过 Compose 环境或 `docker build --build-arg VITE_CONSOLE_TITLE="自定义标题"` 传入。源码构建时，在运行 `npm run build` 前设置该变量。
 4. 运行
     ```bash
     #直接运行
@@ -308,15 +308,17 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 6. 打开浏览器访问`http://<your server[:port]>/_admin/`，使用邮箱获取验证码完成注册。首个注册账号会自动成为超级管理员。
 
 
-#### 使用 UltraPro API + Web 镜像
+#### 使用 UltraPro API 镜像
 
 UltraPro 分支构建完成后，可直接部署多架构镜像 `ghcr.io/atishoo/capylink-api:ultrapro`。镜像包含 API 和管理控制台。ID Server 与 Relay Server 使用独立的 `ghcr.io/atishoo/capylink-server:ultrapro` 镜像。GHCR 包为私有时，先执行 `docker login ghcr.io`，再使用这两个镜像和现有 Compose 配置启动服务。
 
-#### 使用 Compose 运行
+#### 使用 Compose 运行 API
 
-使用本仓库的 `docker-compose.yaml` 启动 API、管理控制台和独立的 ID Server、Relay Server。环境变量名称见该文件及上方配置表。
+使用本仓库的 `docker-compose.yaml` 单独启动 API 和管理控制台。ID Server 与 Relay Server 使用独立的 `ghcr.io/atishoo/capylink-server:ultrapro` 镜像部署，服务地址和公钥通过环境变量传给 API。环境变量名称见该文件及上方配置表。
 
-在 Compose 同目录的 `.env` 中设置 `CAPYLINK_API_CAPYLINK_KEY`，值为 hbbs 的完整公钥（包括末尾的 `=`）。全新部署填好三个服务地址后，可先运行 `CAPYLINK_API_CAPYLINK_KEY=bootstrap docker compose up -d --wait hbbs` 启动信令和中继。等 hbbs 生成公钥后，用 `docker exec hbbs cat /data/id_ed25519.pub` 读取公钥，保存到 `.env` 后运行 `docker compose up -d`。
+在 Compose 同目录的 `.env` 中设置 `CAPYLINK_API_CAPYLINK_KEY`，值为独立 hbbs 服务的完整公钥（包括末尾的 `=`）。确认独立的 ID Server 与 Relay Server 已启动并填好三个服务地址后，再运行 `docker compose up -d` 启动 API。
+
+启用 JWT 时，API 与独立 hbbs 须设置相同的 `CAPYLINK_API_JWT_KEY`。hbbs 未设置该值时只检查令牌非空，API 未设置时 hbbs 会拒绝所有登录令牌。
 
 ## 其他
 

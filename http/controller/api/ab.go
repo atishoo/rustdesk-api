@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/http/response/api"
@@ -328,19 +327,14 @@ func (a *Ab) Personal(c *gin.Context) {
 	       note = json['note'] ?? '',
 	       rule = json['rule'] ?? 0;
 	*/
-	if global.Config.Capylink.Personal == 1 {
-		guid := a.ComposeGuid(user.GroupId, user.Id, 0)
-		//如果返回了guid，后面的请求会有变化
-		c.JSON(http.StatusOK, gin.H{
-			"guid":  guid,
-			"name":  user.Nickname,
-			"owner": user.Email,
-			"rule":  3,
-		})
-	} else {
-		c.JSON(http.StatusOK, nil)
-	}
-
+	guid := a.ComposeGuid(user.GroupId, user.Id, 0)
+	//如果返回了guid，后面的请求会有变化
+	c.JSON(http.StatusOK, gin.H{
+		"guid":  guid,
+		"name":  user.Nickname,
+		"owner": user.Email,
+		"rule":  3,
+	})
 }
 
 // Settings

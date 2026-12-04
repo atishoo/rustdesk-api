@@ -78,6 +78,7 @@ jobs:
         working-directory: capylink-web
         env:
           VITE_NATIVE_CLIENT_SCHEME: ${{ vars.VITE_NATIVE_CLIENT_SCHEME || 'capylink' }}
+          VITE_CONSOLE_TITLE: ${{ vars.VITE_CONSOLE_TITLE }}
         run: |
           npm ci
           npm run build

@@ -17,7 +17,6 @@ const (
 )
 
 type App struct {
-	WebClient        int           `mapstructure:"web-client"`
 	ShowSwagger      int           `mapstructure:"show-swagger"`
 	TokenExpire      time.Duration `mapstructure:"token-expire"`
 	WebSso           bool          `mapstructure:"web-sso"`
@@ -26,9 +25,8 @@ type App struct {
 	BanThreshold     int           `mapstructure:"ban-threshold"`
 }
 type Admin struct {
-	Title           string `mapstructure:"title"`
-	IdServerPort    int    `mapstructure:"id-server-port"`
-	RelayServerPort int    `mapstructure:"relay-server-port"`
+	IdServerPort    int `mapstructure:"id-server-port"`
+	RelayServerPort int `mapstructure:"relay-server-port"`
 }
 type SMTP struct {
 	Host     string `mapstructure:"host"`
@@ -54,32 +52,28 @@ type Config struct {
 	Capylink   Capylink
 }
 
-func (a *Admin) Init() {
-	if a.IdServerPort == 0 {
-		a.IdServerPort = DefaultIdServerPort
-	}
-	if a.RelayServerPort == 0 {
-		a.RelayServerPort = DefaultRelayServerPort
-	}
-}
-
 // Init 初始化配置
 func Init(rowVal *Config, path string) *viper.Viper {
 	if path == "" {
 		path = DefaultConfig
 	}
-	v := viper.GetViper()
+	v := viper.New()
 	v.AutomaticEnv()
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 	v.SetEnvPrefix("CAPYLINK_API")
-	v.SetDefault("app.admin-origins", "")
 	v.SetDefault("app.captcha-threshold", -1)
 	v.SetDefault("app.ban-threshold", 10)
-	v.SetDefault("gin.trust-proxy", "")
-	v.SetDefault("jwt.key", "")
 	v.SetDefault("jwt.expire-duration", 168*time.Hour)
-	v.SetDefault("capylink.webclient-share-api-server", "")
-	v.SetDefault("capylink.device-credential-key", "")
+	for _, key := range []string{
+		"app.admin-origins", "gin.trust-proxy", "jwt.key",
+		"admin.id-server-port", "admin.relay-server-port",
+		"capylink.id-server", "capylink.relay-server", "capylink.api-server", "capylink.ws-host",
+		"capylink.key", "capylink.webclient-share-api-server", "capylink.device-credential-key",
+	} {
+		if err := v.BindEnv(key); err != nil {
+			panic(err)
+		}
+	}
 	v.SetConfigFile(path)
 	v.SetConfigType("yaml")
 	err := v.ReadInConfig()
@@ -97,8 +91,6 @@ func Init(rowVal *Config, path string) *viper.Viper {
 				if err2 := v.Unmarshal(rowVal); err2 != nil {
 					fmt.Println(err2)
 				}
-				rowVal.Capylink.LoadKeyFile()
-				rowVal.Capylink.ParsePort()
 			})
 	*/
 	if err := v.Unmarshal(rowVal); err != nil {
@@ -131,8 +123,12 @@ func Init(rowVal *Config, path string) *viper.Viper {
 		panic(fmt.Errorf("app.captcha-threshold (%d) must be lower than app.ban-threshold (%d) when both are enabled",
 			rowVal.App.CaptchaThreshold, rowVal.App.BanThreshold))
 	}
-	rowVal.Capylink.LoadKeyFile()
-	rowVal.Admin.Init()
+	if rowVal.Admin.IdServerPort == 0 {
+		rowVal.Admin.IdServerPort = DefaultIdServerPort
+	}
+	if rowVal.Admin.RelayServerPort == 0 {
+		rowVal.Admin.RelayServerPort = DefaultRelayServerPort
+	}
 	return v
 }
 

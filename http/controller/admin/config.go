@@ -37,14 +37,12 @@ type ldapConfigForm struct {
 // @Router /admin/config/server [get]
 // @Security token
 func (co *Config) ServerConfig(c *gin.Context) {
-	mustLogin := true
 	cf := &response.ServerConfigResponse{
 		IdServer:    global.Config.Capylink.IdServer,
 		WsHost:      global.Config.Capylink.WsHost,
 		Key:         global.Config.Capylink.Key,
 		RelayServer: global.Config.Capylink.RelayServer,
 		ApiServer:   global.Config.Capylink.ApiServer,
-		MustLogin:   &mustLogin,
 	}
 	response.Success(c, cf)
 }
@@ -65,10 +63,7 @@ func (co *Config) AppConfig(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
 		return
 	}
-	response.Success(c, &gin.H{
-		"web_client": global.Config.App.WebClient,
-		"register":   registerEnabled,
-	})
+	response.Success(c, gin.H{"register": registerEnabled})
 }
 
 // UpdateAppConfig updates administrator-controlled platform settings.
@@ -140,18 +135,4 @@ func (co *Config) UpdateLdapConfig(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"enable": setting.Enable})
-}
-
-// AdminConfig ADMIN服务配置
-// @Tags ADMIN
-// @Summary ADMIN服务配置
-// @Description ADMIN服务配置
-// @Accept  json
-// @Produce  json
-// @Success 200 {object} response.Response
-// @Failure 500 {object} response.Response
-// @Router /admin/config/admin [get]
-// @Security token
-func (co *Config) AdminConfig(c *gin.Context) {
-	response.Success(c, &gin.H{"title": global.Config.Admin.Title})
 }

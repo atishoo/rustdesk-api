@@ -105,10 +105,6 @@ func (ct *Peer) UpdateAlias(c *gin.Context) {
 // @Router /admin/my/peer/device-credential [post]
 // @Security token
 func (ct *Peer) ResolveDeviceCredential(c *gin.Context) {
-	if global.Config.App.WebClient != 1 {
-		response.Fail(c, 101, "Web Client is disabled")
-		return
-	}
 	var form admin.DeviceCredentialForm
 	if err := c.ShouldBindJSON(&form); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
@@ -168,10 +164,6 @@ func (ct *Peer) BatchUpdateTags(c *gin.Context) {
 
 // ShareByWebClient 直接分享当前账号的设备。
 func (ct *Peer) ShareByWebClient(c *gin.Context) {
-	if global.Config.App.WebClient != 1 {
-		response.Fail(c, 101, "Web Client is disabled")
-		return
-	}
 	f := &admin.ShareByWebClientForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())

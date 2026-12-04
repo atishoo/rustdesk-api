@@ -57,7 +57,7 @@ desktop software that provides self-hosted solutions.
 ## Overview
 
 ### API Service
-Basic implementation of the PC client's primary interfaces.Supports the Personal version api, which can be enabled by configuring the `capylink.personal` file or the `CAPYLINK_API_CAPYLINK_PERSONAL` environment variable.
+Basic implementation of the PC client's primary interfaces. Supports the Personal version API.
 
 Configure the deployment API address, then sign in from the client account page. After signing in, use address books to access authorized devices.
 
@@ -172,7 +172,6 @@ Upgrade existing configuration from the `rustdesk` root to `capylink`, and renam
 |--------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------|
 | TZ                                                     | timezone                                                                                                                                            | Asia/Shanghai                 |
 | CAPYLINK_API_LANG                                      | Language                                                                                                                                            | `en`,`zh-CN`                  |
-| CAPYLINK_API_APP_WEB_CLIENT                            | web client on/off; 1: on, 0 off, default: 1                                                                                                         | 1                             |
 | CAPYLINK_API_APP_ADMIN_ORIGINS                         | Comma-separated trusted console origins. The list is empty by default. | `http://127.0.0.1:5174` |
 | CAPYLINK_API_APP_SHOW_SWAGGER                          | swagger visible; 1: yes, 0: no; default: 0                                                                                                          | `0`                           |
 | CAPYLINK_API_APP_TOKEN_EXPIRE                          | token expire duration                                                                                                                               | `168h`                        |
@@ -184,14 +183,12 @@ Upgrade existing configuration from the `rustdesk` root to `capylink`, and renam
 | CAPYLINK_API_SMTP_PORT                                 | SMTP port                                                                                                                                           | `465`                         |
 | CAPYLINK_API_SMTP_CRYPTO                               | SMTP encryption mode, use `ssl` for port 465                                                                                                        | `ssl`                         |
 | ----- ADMIN Configuration-----                         | ----------                                                                                                                                          | ----------                    |
-| CAPYLINK_API_ADMIN_TITLE                               | Admin Title                                                                                                                                         | `capylink Api Admin`          |
 | ----- GIN Configuration -----                          | ---------------------------------------                                                                                                             | ----------------------------- |
 | CAPYLINK_API_GIN_TRUST_PROXY                           | Trusted proxy IPs, separated by commas.                                                                                                             | 192.168.1.2,192.168.1.3       |
 | ----- GORM Configuration -----                         | ---------------------------------------                                                                                                             | ----------------------------- |
 | CAPYLINK_API_GORM_TYPE                                 | Database type (`sqlite` or `mysql`). Default is `sqlite`.                                                                                           | sqlite                        |
 | CAPYLINK_API_GORM_MAX_IDLE_CONNS                       | Maximum idle connections                                                                                                                            | 10                            |
 | CAPYLINK_API_GORM_MAX_OPEN_CONNS                       | Maximum open connections                                                                                                                            | 100                           |
-| CAPYLINK_API_CAPYLINK_PERSONAL                         | Open Personal Api 1:Enable,0:Disable                                                                                                                | 1                             |
 | ----- MYSQL Configuration -----                        | ---------------------------------------                                                                                                             | ----------------------------- |
 | CAPYLINK_API_MYSQL_USERNAME                            | MySQL username                                                                                                                                      | root                          |
 | CAPYLINK_API_MYSQL_PASSWORD                            | MySQL password                                                                                                                                      | 111111                        |
@@ -262,6 +259,7 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
    docker build -f Dockerfile.dev --build-context capylink-web=../rustdesk-web .
    ```
    For a branded client, set `VITE_NATIVE_CLIENT_SCHEME` to its registered protocol name in GitHub Actions repository variables, the Compose environment, or `docker build --build-arg`.
+   Set `VITE_CONSOLE_TITLE` before building the console to customize its title. Release builds read this variable from the API repository's GitHub Actions variables. Development images read it from the Compose environment or `docker build --build-arg VITE_CONSOLE_TITLE="Custom title"`. When building from source, set it before running `npm run build`.
 
 4. Run:
     ```bash
@@ -284,15 +282,17 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
 
 6. Open `http://<your server[:port]>/_admin/` and complete email verification registration. The first registered account becomes the super administrator.
 
-#### Running the UltraPro API + Web image
+#### Running the UltraPro API image
 
 After the UltraPro branch build completes, deploy the multi-architecture image `ghcr.io/atishoo/capylink-api:ultrapro`. It contains the API and management console. Run ID Server and Relay Server separately with `ghcr.io/atishoo/capylink-server:ultrapro`. For private GHCR packages, run `docker login ghcr.io` before starting the existing Compose deployment.
 
-#### Running with Compose
+#### Running the API with Compose
 
-Use this repository's `docker-compose.yaml` to run the API, management console, and separate ID Server and Relay Server. Environment variable names are listed in that file and the configuration table above.
+Use this repository's `docker-compose.yaml` to run the API and management console separately. Deploy the ID Server and Relay Server with the independent `ghcr.io/atishoo/capylink-server:ultrapro` image, then pass their addresses and public key to the API. Environment variable names are listed in that file and the configuration table above.
 
-Set `CAPYLINK_API_CAPYLINK_KEY` in the Compose `.env` to the full hbbs public key, including any trailing `=`. For a fresh deployment, set the three service addresses, then run `CAPYLINK_API_CAPYLINK_KEY=bootstrap docker compose up -d --wait hbbs` to start signaling and relay. Once hbbs has generated the key, read it with `docker exec hbbs cat /data/id_ed25519.pub`, save it in `.env`, and run `docker compose up -d`.
+Set `CAPYLINK_API_CAPYLINK_KEY` in the Compose `.env` to the full public key from the independent hbbs service, including any trailing `=`. After the independent ID Server and Relay Server are running and the three service addresses are set, run `docker compose up -d` to start the API.
+
+When JWT is enabled, set the same `CAPYLINK_API_JWT_KEY` on the API and the independent hbbs. Without the key, hbbs only checks that a token is present. If only hbbs has the key, it rejects every login token.
 
 ## Others
 

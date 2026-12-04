@@ -60,9 +60,7 @@ func ApiInit(g *gin.Engine) {
 		frg.POST("/sysinfo_ver", pe.SysInfoVer)
 	}
 
-	if global.Config.App.WebClient == 1 {
-		WebClientRoutes(frg)
-	}
+	WebClientRoutes(frg)
 
 	{
 		au := &api.Audit{}

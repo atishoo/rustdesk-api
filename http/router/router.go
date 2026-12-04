@@ -12,14 +12,8 @@ func WebInit(g *gin.Engine) {
 	i := &web.Index{}
 	g.GET("/", i.Index)
 
-	if global.Config.App.WebClient == 1 {
-		g.GET("/webclient-config/index.js", i.ConfigJs)
-	}
-
-	if global.Config.App.WebClient == 1 {
-		g.StaticFS("/webclient", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
-		g.StaticFS("/webclient2", http.Dir(global.Config.Gin.ResourcesPath+"/web2"))
-	}
+	g.GET("/webclient-config/index.js", i.ConfigJs)
+	g.StaticFS("/webclient", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
 	admin := g.Group("/_admin", func(c *gin.Context) {
 		switch path.Clean(c.Param("filepath")) {
 		case "/", "/index.html":

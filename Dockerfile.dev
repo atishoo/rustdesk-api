@@ -45,6 +45,8 @@ COPY --from=capylink-web /public ./public
 COPY --from=capylink-web /src ./src
 ARG VITE_NATIVE_CLIENT_SCHEME=capylink
 ENV VITE_NATIVE_CLIENT_SCHEME=$VITE_NATIVE_CLIENT_SCHEME
+ARG VITE_CONSOLE_TITLE
+ENV VITE_CONSOLE_TITLE=$VITE_CONSOLE_TITLE
 RUN npm run build
 
 # Stage 2: Final Image
