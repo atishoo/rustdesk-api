@@ -50,6 +50,10 @@ type AuditFile struct {
 	Num        int    `json:"num" gorm:"default:0;not null;"`
 	FromName   string `json:"from_name" gorm:"default:'';not null;"`
 	TimeModel
+	PeerName       string `json:"peer_name,omitempty" gorm:"-"`
+	PeerAlias      string `json:"peer_alias,omitempty" gorm:"-"`
+	FromDeviceName string `json:"from_device_name,omitempty" gorm:"-"`
+	FromAlias      string `json:"from_alias,omitempty" gorm:"-"`
 }
 
 func (a *AuditFile) BeforeCreate(_ *gorm.DB) error {

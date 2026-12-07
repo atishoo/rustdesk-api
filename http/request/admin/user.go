@@ -55,6 +55,12 @@ type UserStatusForm struct {
 	Id     uint             `json:"id" validate:"required"`
 	Status model.StatusCode `json:"status" validate:"required,oneof=1 2"`
 }
+
+type UserPointsForm struct {
+	Id    uint  `json:"id" binding:"required"`
+	Delta int64 `json:"delta" binding:"required"`
+}
+
 type UserPasswordForm struct {
 	Id       uint   `json:"id" validate:"required"`
 	Password string `json:"password" validate:"required,gte=4,lte=32"`

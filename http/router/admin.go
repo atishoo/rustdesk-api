@@ -94,6 +94,7 @@ func UserBind(rg *gin.RouterGroup) {
 		aRP.POST("/create", cont.Create)
 		aRP.POST("/update", cont.Update)
 		aRP.POST("/updateStatus", cont.UpdateStatus)
+		aRP.POST("/adjustPoints", cont.AdjustPoints)
 		aRP.POST("/delete", cont.Delete)
 		aRP.POST("/changePwd", cont.UpdatePassword)
 	}
@@ -204,7 +205,11 @@ func ConfigBind(rg *gin.RouterGroup) {
 	aR.POST("/app", middleware.AdminPrivilege(), rs.UpdateAppConfig)
 	aR.GET("/ldap", middleware.AdminPrivilege(), rs.LdapConfig)
 	aR.POST("/ldap", middleware.AdminPrivilege(), rs.UpdateLdapConfig)
-
+	aR.GET("/llm", middleware.AdminPrivilege(), rs.LLMConfig)
+	aR.POST("/llm", middleware.AdminPrivilege(), rs.UpdateLLMConfig)
+	aR.POST("/llm/test", middleware.AdminPrivilege(), rs.TestLLMConfig)
+	aR.POST("/llm/discover", middleware.AdminPrivilege(), rs.DiscoverLLMModels)
+	aR.POST("/llm/delete", middleware.AdminPrivilege(), rs.DeleteLLMConfig)
 }
 
 /*
@@ -221,6 +226,10 @@ func FileBind(rg *gin.RouterGroup) {
 }*/
 
 func MyBind(rg *gin.RouterGroup) {
+	llm := &my.LLM{}
+	rg.GET("/my/llm/models", llm.Models)
+	rg.POST("/my/llm/chat", llm.Chat)
+
 	{
 		cont := &my.ShareRecord{}
 		rg.GET("/my/share_record/list", cont.List)

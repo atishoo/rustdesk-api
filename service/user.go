@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -229,6 +230,42 @@ func (us *UserService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *
 	tx.Scopes(Paginate(page, pageSize))
 	tx.Find(&res.Users)
 	return
+}
+
+const maxUserPoints = 1<<53 - 1 // The balance must remain an exact integer in the JSON client.
+
+func (us *UserService) AdjustPoints(ctx context.Context, id uint, delta int64) error {
+	if id == 0 || delta == 0 || delta < -maxUserPoints || delta > maxUserPoints {
+		return errors.New("请输入有效的用户和积分调整值")
+	}
+	if err := RecoverExpiredLLMPoints(ctx, id); err != nil {
+		return err
+	}
+	db := DB.WithContext(ctx)
+	update := db.Model(&model.User{}).Where("id = ?", id)
+	if delta < 0 {
+		update = update.Where("points >= ?", -delta)
+	} else {
+		update = update.Where("points <= ? - llm_reserved_points", maxUserPoints-delta)
+	}
+	result := update.Update("points", gorm.Expr("points + ?", delta))
+	if result.Error != nil {
+		return errors.New("积分调整失败，请重试")
+	}
+	if result.RowsAffected == 1 {
+		return nil
+	}
+	var count int64
+	if err := db.Model(&model.User{}).Where("id = ?", id).Count(&count).Error; err != nil {
+		return errors.New("积分调整失败，请重试")
+	}
+	if count == 0 {
+		return errors.New("用户不存在")
+	}
+	if delta < 0 {
+		return errors.New("积分不足，无法扣减")
+	}
+	return errors.New("调整后的积分超过上限")
 }
 
 func (us *UserService) ListByIds(ids []uint) (res []*model.User) {

@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -11,6 +13,54 @@ import (
 )
 
 type Config struct {
+}
+
+func (co *Config) LLMConfig(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	setting, err := service.GetLLMConfig(c.Request.Context())
+	if err != nil {
+		response.Fail(c, 101, err.Error())
+		return
+	}
+	response.Success(c, setting)
+}
+
+func (co *Config) UpdateLLMConfig(c *gin.Context) {
+	handleLLMConfig(c, service.SaveLLMConfig)
+}
+
+func (co *Config) TestLLMConfig(c *gin.Context) {
+	handleLLMConfig(c, service.TestLLMConfig)
+}
+
+func (co *Config) DiscoverLLMModels(c *gin.Context) {
+	handleLLMConfig(c, service.DiscoverLLMModels)
+}
+
+func (co *Config) DeleteLLMConfig(c *gin.Context) {
+	handleLLMConfig(c, func(ctx context.Context, input service.LLMConfigInput) (any, error) {
+		return nil, service.DeleteLLMConfig(ctx, input.ID, *input.Revision)
+	})
+}
+
+func handleLLMConfig[T any](c *gin.Context, action func(context.Context, service.LLMConfigInput) (T, error)) {
+	c.Header("Cache-Control", "no-store")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 96<<10)
+	var input service.LLMConfigInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	result, err := action(c.Request.Context(), input)
+	if errors.Is(err, service.ErrLLMConflict) {
+		response.Fail(c, 409, err.Error())
+		return
+	}
+	if err != nil {
+		response.Fail(c, 101, err.Error())
+		return
+	}
+	response.Success(c, result)
 }
 
 type ldapConfigForm struct {

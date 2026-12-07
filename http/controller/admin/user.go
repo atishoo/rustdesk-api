@@ -94,6 +94,10 @@ func (ct *User) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
+	if err := service.RecoverExpiredLLMPoints(c.Request.Context(), 0); err != nil {
+		response.Fail(c, 101, err.Error())
+		return
+	}
 	res := service.AllService.UserService.List(query.Page, query.PageSize, func(tx *gorm.DB) {
 		if query.Email != "" {
 			tx.Where("email like ?", "%"+query.Email+"%")
@@ -173,6 +177,19 @@ func (ct *User) UpdateStatus(c *gin.Context) {
 	u := &model.User{IdModel: model.IdModel{Id: f.Id}, Status: f.Status}
 	if err := service.AllService.UserService.Update(u, "status"); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+userChangeErrorMessage(c, err))
+		return
+	}
+	response.Success(c, nil)
+}
+
+func (ct *User) AdjustPoints(c *gin.Context) {
+	var form admin.UserPointsForm
+	if err := c.ShouldBindJSON(&form); err != nil {
+		response.Fail(c, 101, "请输入有效的用户和积分调整值")
+		return
+	}
+	if err := service.AllService.UserService.AdjustPoints(c.Request.Context(), form.Id, form.Delta); err != nil {
+		response.Fail(c, 101, err.Error())
 		return
 	}
 	response.Success(c, nil)

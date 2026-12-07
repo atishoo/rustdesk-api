@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -45,6 +46,12 @@ var rootCmd = &cobra.Command{
 		InitGlobal()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
+		ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
+		err := service.RecoverExpiredLLMPoints(ctx, 0)
+		cancel()
+		if err != nil {
+			global.Logger.Warn(err)
+		}
 		global.Logger.Info("API SERVER START")
 		http.ApiInit()
 	},
@@ -288,6 +295,9 @@ func CreateDatabaseSchema() error {
 		if err := userDB.Exec("COMMENT ON COLUMN users.ldap_permission_revision IS '已确认 LDAP 撤权的并发校验修订号'").Error; err != nil {
 			return err
 		}
+		if err := userDB.Exec("COMMENT ON COLUMN users.points IS '用户积分余额（整数）'").Error; err != nil {
+			return err
+		}
 	}
 	if err := global.DB.AutoMigrate(
 		&model.UserToken{},
@@ -351,6 +361,19 @@ func CreateDatabaseSchema() error {
 	}
 	if platformDB.Dialector.Name() == "postgres" {
 		if err := platformDB.Exec("COMMENT ON TABLE platform_settings IS " + platformComment).Error; err != nil {
+			return err
+		}
+	}
+	llmDB := global.DB
+	const llmComment = "'各大模型服务商的连接与模型配置'"
+	if llmDB.Dialector.Name() == "mysql" {
+		llmDB = llmDB.Set("gorm:table_options", " COMMENT = "+llmComment)
+	}
+	if err := llmDB.AutoMigrate(&model.LLMSetting{}); err != nil {
+		return err
+	}
+	if llmDB.Dialector.Name() == "postgres" {
+		if err := llmDB.Exec("COMMENT ON TABLE llm_settings IS " + llmComment).Error; err != nil {
 			return err
 		}
 	}

@@ -16,6 +16,10 @@ type User struct {
 	LdapPermissionRevision uint64     `json:"-" gorm:"default:0;not null;comment:已确认 LDAP 撤权的并发校验修订号"`
 	IsAdmin                *bool      `json:"is_admin" gorm:"default:0;not null;"`
 	Status                 StatusCode `json:"status" gorm:"default:1;not null;"`
+	Points                 int64      `json:"points" gorm:"not null;default:0;check:chk_users_points_nonnegative,points >= 0;comment:用户积分余额（整数）"`
+	LLMReservedPoints      int64      `json:"-" gorm:"column:llm_reserved_points;not null;default:0;comment:尚未结算的大模型预扣积分"`
+	LLMReservationID       string     `json:"-" gorm:"column:llm_reservation_id;size:36;not null;default:'';comment:当前大模型预扣请求的唯一标识"`
+	LLMReservationExpiry   int64      `json:"-" gorm:"column:llm_reservation_expiry;not null;default:0;index;comment:大模型预扣租约到期时间（Unix 秒）"`
 	Remark                 string     `json:"remark" gorm:"default:'';not null;"`
 	TimeModel
 }

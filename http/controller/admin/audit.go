@@ -132,7 +132,7 @@ func (a *Audit) FileList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.AuditService.AuditFileList(query.Page, query.PageSize, func(tx *gorm.DB) {
+	res, err := service.AllService.AuditService.AuditFileList(c.Request.Context(), query.Page, query.PageSize, func(tx *gorm.DB) {
 		if query.PeerId != "" {
 			tx.Where("peer_id like ?", "%"+query.PeerId+"%")
 		}
@@ -141,6 +141,10 @@ func (a *Audit) FileList(c *gin.Context) {
 		}
 		tx.Order("id desc")
 	})
+	if err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 	response.Success(c, res)
 }
 

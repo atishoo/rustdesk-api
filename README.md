@@ -129,6 +129,7 @@ App 登录后将账号状态同步给被控端后台服务，由后台每 30 秒
 10. 服务配置与命令
 
     - **服务配置**：在侧栏打开“服务配置”，核对 API、ID Server、Relay Server、应用和 LDAP 配置。
+    - **大模型配置**：在“服务设置”中可同时配置多个服务商。自定义服务按 Chat Completions、Responses 和 Anthropic Messages 分开配置。可从服务商目录检测模型，也可手动添加模型 ID，并设置显示名称、每百万 Token 输入和输出积分及展示顺序。收费对话先预扣积分，再按上游用量合计向上取整结算，成功后才显示回复。已经收到模型输出但上游缺少用量时，缺少的部分按预扣所用的预算计算。实际费用超出可用积分时会退回预扣，并提示积分不足。登录用户可从桌面墙右下角打开对话并选择已配置的模型。自定义服务及 Ollama 只填主机地址时自动使用 `/v1`，显式填写的路径直接使用。API 地址须能从 API 进程访问，有 API Key 时使用 HTTPS。
     - **简单命令**：打开“服务命令” → “简单”，通过表单读取或设置服务参数。
     - **高级命令**：打开“服务命令” → “高级”，选择目标服务、发送命令并管理自定义命令。
 
@@ -183,6 +184,12 @@ App 登录后将账号状态同步给被控端后台服务，由后台每 30 秒
 OAuth 配置新增 `proxy_url` 后，已有数据库需要由部署者手动为 `oauths` 表补充 `proxy_url TEXT` 字段。新数据库会按当前模型创建该字段。
 
 在管理控制台打开“服务配置 → LDAP 配置”填写目录连接和用户映射，保存后即时生效。新数据库会初始化 LDAP 表和账号字段。已有部署需要在启动新版 API 前，按当前模型补齐 `ldap_settings`、`ldap_account_verifications` 表和 `users.ldap_synced`、`users.ldap_permission_revision` 字段，再从页面录入 LDAP 参数。 [LDAP 模型](./model/ldapSetting.go) · [账号模型](./model/user.go)
+
+新数据库会创建大模型配置表 `llm_settings`。服务商名称 `name` 唯一，请求规范 `provider` 可重复。沿用已有数据库的部署须按当前模型调整表结构，并为 `users` 表补齐 `llm_reserved_points`、`llm_reservation_id` 和 `llm_reservation_expiry`。 [大模型配置模型](./model/platformSetting.go) · [账号模型](./model/user.go)
+
+未结算的积分预扣会在最后一次续租约 7 分钟后过期。API 启动、管理员读取或调整积分、用户再次发起收费对话时，会把已过期的预扣退回账号。正在运行的对话会随模型输出续租。
+
+保存模型配置时，服务商与 API 地址相同且请求省略 `api_key`，会沿用已保存的密钥。允许无密钥的服务商可通过 `"api_key": ""` 清除密钥。
 
 Vite 默认通过同源代理访问 API，使用密码登录无需配置来源白名单。本地控制台跨域调用 API，或使用 Vite 地址进行 WebAuth 和 OIDC 登录时，在本机 API 的 `app.admin-origins` 或 `CAPYLINK_API_APP_ADMIN_ORIGINS` 中显式添加实际开发地址，例如 `http://127.0.0.1:5174`。
 
