@@ -129,6 +129,7 @@ type LLMModelOption struct {
 	ProviderName      string            `json:"provider_name"`
 	Model             string            `json:"model"`
 	AttachmentFormats map[string]string `json:"attachment_formats"`
+	ImageByteLimit    int               `json:"image_byte_limit,omitempty"`
 	model.LLMModelDetails
 }
 
@@ -170,9 +171,14 @@ func ListLLMModels(ctx context.Context) ([]LLMModelOption, error) {
 		}
 		for _, configured := range setting.Models {
 			configured.InputTypes = llmInputTypesWithText(configured.InputTypes)
+			imageLimit := 0
+			if slices.Contains(configured.InputTypes, "image") {
+				imageLimit = llmImageByteLimit(provider.ID, configured.ID)
+			}
 			models = append(models, LLMModelOption{
 				ConfigID: setting.Id, Revision: setting.Revision, Provider: provider.ID, ProviderName: setting.Name, Model: configured.ID,
 				AttachmentFormats: llmModelAttachmentFormats(provider.ID, configured.InputTypes),
+				ImageByteLimit:    imageLimit,
 				LLMModelDetails:   configured.LLMModelDetails,
 			})
 		}
@@ -556,7 +562,7 @@ func ChatLLM(ctx context.Context, userID uint, input LLMChatInput, emit func(kin
 	if input.ReasoningEffort != "" && !slices.Contains(configured.ReasoningEfforts, input.ReasoningEffort) {
 		return 0, errors.New("当前模型不支持所选思考强度")
 	}
-	if err := validateLLMChat(input.Messages, configured.InputTypes, setting.Provider); err != nil {
+	if err := validateLLMChat(input.Messages, configured.InputTypes, setting.Provider, input.Model); err != nil {
 		return 0, err
 	}
 	maxOutput := 4096
@@ -566,6 +572,7 @@ func ChatLLM(ctx context.Context, userID uint, input LLMChatInput, emit func(kin
 	case "xhigh", "max":
 		maxOutput = 16384
 	}
+	maxOutput = llmOutputLimit(setting.Provider, input.Model, maxOutput)
 	prices, err := parseLLMPrices(configured.InputPrice, configured.OutputPrice)
 	if err != nil {
 		return 0, err
@@ -597,7 +604,7 @@ func ChatLLM(ctx context.Context, userID uint, input LLMChatInput, emit func(kin
 	err = requestLLMStream(ctx, setting, input.Model, prepared, input.ReasoningEffort, maxOutput, usage, forward)
 	if usage != nil {
 		amount := prices.settledCost(usage, prepared.inputBudget, int64(maxOutput))
-		settlement, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		settlement, cancel := context.WithTimeout(context.WithoutCancel(ctx), llmSettlementTimeout)
 		settlementErr := reservation.settle(settlement, amount)
 		cancel()
 		if settlementErr != nil {
@@ -672,6 +679,7 @@ func (prices llmPrices) settledCost(usage *llmTokenUsage, input, output int64) i
 	return prices.cost(input, output)
 }
 
+const llmSettlementTimeout = 5 * time.Second
 const llmReservationLifetime = llmStreamIdleTimeout + 2*time.Minute
 const llmReservationRefreshInterval = time.Minute
 
@@ -810,14 +818,56 @@ func clearLLMReservation(query *gorm.DB, points clause.Expr) *gorm.DB {
 	}).UpdateColumns(map[string]any{})
 }
 
-func validateLLMChat(messages []LLMMessage, inputTypes []string, provider string) error {
+type llmAttachmentBudget struct {
+	count int
+	bytes int64
+}
+
+// The API and model list share an inclusive raw-byte limit. Four Base64 bytes
+// encode three raw bytes. Qwen requires strictly less than 10 MB after encoding.
+func llmImageByteLimit(provider, modelID string) int {
+	const encodedLimit = 10_000_000
+	switch provider {
+	case "anthropic", llmAnthropicCompatible:
+		return encodedLimit / 4 * 3
+	case "qwen":
+		id := strings.ToLower(modelID)
+		if strings.HasPrefix(id, "qwen3.5-omni-") || strings.HasPrefix(id, "qwen3-omni-flash") {
+			return (encodedLimit - 1) / 4 * 3
+		}
+	}
+	return 0
+}
+
+func (b *llmAttachmentBudget) add(data string, imageLimit int) error {
+	b.count++
+	if b.count > 6 {
+		return errors.New("每次请求最多包含 6 个附件")
+	}
+	if imageLimit > 0 && len(data) > base64.StdEncoding.EncodedLen(imageLimit) {
+		return errors.New("图片编码后超过当前模型的大小限制，请缩小图片")
+	}
+	size, err := io.Copy(io.Discard, io.LimitReader(base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(data)), (8<<20)+1))
+	if err != nil || size == 0 {
+		return errors.New("附件数据无效，请重新添加文件")
+	}
+	if size > 8<<20 {
+		return errors.New("单个附件不能超过 8 MiB")
+	}
+	b.bytes += size
+	if b.bytes > 16<<20 {
+		return errors.New("附件总大小不能超过 16 MiB")
+	}
+	return nil
+}
+
+func validateLLMChat(messages []LLMMessage, inputTypes []string, provider, modelID string) error {
 	if len(messages) > 25 || len(messages)%2 == 0 {
 		return errors.New("请发送有效的对话消息")
 	}
 	allowedFormats := llmModelAttachmentFormats(provider, inputTypes)
 	totalBytes, reasoningBytes := 0, 0
-	attachmentCount := 0
-	var attachmentBytes int64
+	var attachments llmAttachmentBudget
 	for i, message := range messages {
 		expectedRole := "user"
 		if i%2 != 0 {
@@ -829,25 +879,17 @@ func validateLLMChat(messages []LLMMessage, inputTypes []string, provider string
 			(message.Role == "assistant" && len(message.Attachments) > 0) {
 			return errors.New("请发送有效的对话消息")
 		}
-		attachmentCount += len(message.Attachments)
-		if attachmentCount > 6 {
-			return errors.New("每次请求最多包含 6 个附件")
-		}
 		for _, attachment := range message.Attachments {
 			mimeType, allowed := allowedFormats[llmAttachmentExtension(attachment.Name)]
 			if !allowed || mimeType != attachment.MIMEType {
 				return errors.New("附件格式无效，或当前模型不支持该格式")
 			}
-			size, err := io.Copy(io.Discard, io.LimitReader(base64.NewDecoder(base64.StdEncoding.Strict(), strings.NewReader(attachment.Data)), (8<<20)+1))
-			if err != nil || size == 0 {
-				return errors.New("附件数据无效，请重新添加文件")
+			limit := 0
+			if strings.HasPrefix(mimeType, "image/") {
+				limit = llmImageByteLimit(provider, modelID)
 			}
-			if size > 8<<20 {
-				return errors.New("单个附件不能超过 8 MiB")
-			}
-			attachmentBytes += size
-			if attachmentBytes > 16<<20 {
-				return errors.New("附件总大小不能超过 16 MiB")
+			if err := attachments.add(attachment.Data, limit); err != nil {
+				return err
 			}
 		}
 		totalBytes += len(message.Content)
@@ -922,6 +964,9 @@ func llmRequestPayload(provider, modelID string, input llmRequestInput, reasonin
 	if llmQwenOmni(provider, modelID) {
 		body["modalities"] = []string{"text"}
 	}
+	if err := setLLMReasoning(body, provider, modelID, input.endpoint, reasoningEffort, maxOutput); err != nil {
+		return nil, err
+	}
 	switch input.endpoint {
 	case "/responses":
 		messageField = "input"
@@ -930,21 +975,12 @@ func llmRequestPayload(provider, modelID string, input llmRequestInput, reasonin
 	case "/messages":
 		body["max_tokens"] = maxOutput
 	case "/chat/completions":
-		limit := "max_tokens"
-		switch provider {
-		case "doubao", "kimi", "minimax":
-			limit = "max_completion_tokens"
-		}
-		body[limit] = maxOutput
-		if provider == "minimax" {
-			body["reasoning_split"] = true
+		if err := setLLMChatOutput(body, provider, modelID, maxOutput, includeUsage); err != nil {
+			return nil, err
 		}
 		if stream && includeUsage {
 			body["stream_options"] = map[string]bool{"include_usage": true}
 		}
-	}
-	if err := setLLMReasoning(body, provider, modelID, input.endpoint, reasoningEffort, maxOutput); err != nil {
-		return nil, err
 	}
 	body[messageField] = input.messages
 	data, err := json.Marshal(body)
@@ -952,6 +988,57 @@ func llmRequestPayload(provider, modelID string, input llmRequestInput, reasonin
 		return nil, errors.New("无法构造模型请求")
 	}
 	return data, nil
+}
+
+func llmOutputLimit(provider, modelID string, requested int) int {
+	id := strings.ToLower(modelID)
+	if provider == "qwen" && (id == "qwen-max" || strings.HasPrefix(id, "qwen-max-")) {
+		return min(requested, 8192)
+	}
+	return requested
+}
+
+// Bailian supports the combined limit from Qwen 3.5 Plus/Flash and 3.7 Max,
+// GLM 5, Kimi K2.5, MiniMax M2.5 and DeepSeek V4 onward. Only ZHIPU
+// and MiniMax also support this parameter on their direct routes.
+var llmQwenCompletionLimit = regexp.MustCompile(`^(?:qwen(?:3\.[5-9]|[4-9])-(?:plus|flash)|qwen(?:3\.[7-9]|[4-9])-max|(?:zhipu/)?glm-5|kimi-k(?:2\.[5-9]|3)|(?:minimax/)?minimax-m(?:2\.[5-9]|[34])|deepseek-v4)(?:[.-]|$)`)
+var llmQwenSeparateThinking = regexp.MustCompile(`^qwen(?:(?:3\.[5-8]|4)-[0-9]|3\.8-omni-flash|3(?:-vl)?-[0-9].*-thinking)`)
+
+func setLLMChatOutput(body map[string]any, provider, modelID string, maxOutput int, metered bool) error {
+	limit := "max_tokens"
+	family := strings.ToLower(modelID)
+	switch provider {
+	case "doubao", "kimi", "minimax":
+		limit = "max_completion_tokens"
+	case "qwen":
+		if llmQwenCompletionLimit.MatchString(family) {
+			limit = "max_completion_tokens"
+		} else if metered && llmQwenSeparateThinking.MatchString(family) {
+			// max_tokens covers only the answer. Share the reservation with
+			// thinking_budget, which cannot be sent alongside reasoning_effort.
+			effort := body["reasoning_effort"]
+			delete(body, "reasoning_effort")
+			if effort == "none" {
+				body["enable_thinking"] = false
+			} else {
+				budget := maxOutput / 2
+				if budget == 0 {
+					return errLLMPoints
+				}
+				if effort == "minimal" || effort == "low" {
+					budget = min(budget, 4096)
+				}
+				body["thinking_budget"] = budget
+				maxOutput -= budget
+			}
+		}
+	}
+	body[limit] = maxOutput
+	family = strings.TrimPrefix(family, "minimax/")
+	if provider == "minimax" || provider == "qwen" && (strings.HasPrefix(family, "minimax-m4") || strings.HasPrefix(family, "minimax-m3")) {
+		body["reasoning_split"] = true
+	}
+	return nil
 }
 
 func llmQwenOmni(provider, modelID string) bool {

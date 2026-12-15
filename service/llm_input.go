@@ -116,6 +116,10 @@ func llmProviderReasoningEfforts(provider, modelID string) []string {
 		return []string{"low", "medium", "high"}
 	case "deepseek":
 		return []string{"none", "low", "high", "max"}
+	case "qwen":
+		if family == "qwen3.8-2.4t-a95b" || llmQwenSeparateThinking.MatchString(family) && strings.Contains(family, "-thinking") {
+			return []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+		}
 	case "minimax":
 		switch {
 		case family == "minimax-m3":

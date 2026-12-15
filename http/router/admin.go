@@ -229,6 +229,7 @@ func MyBind(rg *gin.RouterGroup) {
 	llm := &my.LLM{}
 	rg.GET("/my/llm/models", llm.Models)
 	rg.POST("/my/llm/chat", llm.Chat)
+	rg.POST("/my/agent/turn", llm.AgentTurn)
 
 	{
 		cont := &my.ShareRecord{}

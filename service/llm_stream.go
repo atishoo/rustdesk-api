@@ -73,22 +73,29 @@ func (usage *llmTokenUsage) record(envelope llmUsageEnvelope) {
 			continue
 		}
 		if in := counts.PromptTokens; in != nil && *in >= 0 {
-			usage.input = in
+			if *in > 0 || usage.input == nil {
+				usage.input = in
+			}
 		} else if in := counts.InputTokens; in != nil && *in >= 0 {
 			read, created := counts.CacheReadInputTokens, counts.CacheCreationInputTokens
 			if read >= 0 && created >= 0 && read <= math.MaxInt64-*in && created <= math.MaxInt64-*in-read {
 				total := *in + read + created
-				usage.input = &total
+				if total > 0 || usage.input == nil {
+					usage.input = &total
+				}
 			}
 		}
 		if counts == envelope.Message.Usage {
 			// Anthropic message_start reports input usage and only a preliminary output count.
 			continue
 		}
-		if out := counts.CompletionTokens; out != nil && *out >= 0 {
+		out := counts.CompletionTokens
+		if out == nil || *out < 0 {
+			out = counts.OutputTokens
+		}
+		if out != nil && *out >= 0 && (*out > 0 || usage.output == nil) {
 			usage.output = out
-		} else if out := counts.OutputTokens; out != nil && *out >= 0 {
-			usage.output = out
+			usage.sawOutput = usage.sawOutput || *out > 0
 		}
 	}
 }
@@ -113,7 +120,7 @@ func requestLLMStream(ctx context.Context, setting model.LLMSetting, modelID str
 		}
 	}
 	forward := func(kind, delta string) error {
-		if usage != nil && delta != "" {
+		if usage != nil && strings.TrimSpace(delta) != "" {
 			usage.sawOutput = true
 		}
 		if err := context.Cause(ctx); err != nil {
@@ -186,10 +193,6 @@ func requestLLMStreamAt(ctx context.Context, setting model.LLMSetting, endpoint 
 }
 
 func readLLMStream(body io.Reader, endpoint string, usage *llmTokenUsage, emit func(kind, delta string) error) error {
-	scanner := bufio.NewScanner(body)
-	scanner.Buffer(make([]byte, 4096), maxLLMResponseSize)
-	var event string
-	var data strings.Builder
 	outputSize := 0
 	hasText := false
 	state := llmStreamState{usage: usage}
@@ -215,17 +218,31 @@ func readLLMStream(body io.Reader, endpoint string, usage *llmTokenUsage, emit f
 		}
 		return emit(kind, delta)
 	}
+	done, err := scanLLMStream(body, func(event, data string) (bool, error) {
+		return readLLMStreamEvent(endpoint, event, data, &state, forward)
+	})
+	if err != nil {
+		return err
+	}
+	if done || state.finished {
+		return finish()
+	}
+	return errors.New("大模型流式连接提前结束，请重试")
+}
+
+func scanLLMStream(body io.Reader, onEvent func(event, data string) (bool, error)) (bool, error) {
+	scanner := bufio.NewScanner(body)
+	scanner.Buffer(make([]byte, 4096), maxLLMResponseSize)
+	var event string
+	var data strings.Builder
 	for scanner.Scan() {
 		line := scanner.Text()
 		switch {
 		case line == "":
 			if data.Len() > 0 {
-				done, err := readLLMStreamEvent(endpoint, event, data.String(), &state, forward)
-				if err != nil {
-					return err
-				}
-				if done {
-					return finish()
+				done, err := onEvent(event, data.String())
+				if done || err != nil {
+					return done, err
 				}
 				data.Reset()
 			}
@@ -235,19 +252,19 @@ func readLLMStream(body io.Reader, endpoint string, usage *llmTokenUsage, emit f
 		case strings.HasPrefix(line, "data:"):
 			line = strings.TrimPrefix(line[len("data:"):], " ")
 			if data.Len()+len(line)+1 > maxLLMResponseSize {
-				return errLLMStreamInvalid
+				return false, errLLMStreamInvalid
 			}
 			data.WriteString(line)
 			data.WriteByte('\n')
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return llmConnectionError(err)
+		return false, llmConnectionError(err)
 	}
-	if state.finished {
-		return finish()
+	if data.Len() > 0 {
+		return onEvent(event, data.String())
 	}
-	return errors.New("大模型流式连接提前结束，请重试")
+	return false, nil
 }
 
 func readLLMStreamEvent(endpoint, event, data string, state *llmStreamState, emit func(kind, delta string) error) (bool, error) {

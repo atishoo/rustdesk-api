@@ -24,6 +24,35 @@ type llmChatEvent struct {
 	Message   string  `json:"message,omitempty"`
 }
 
+func (co *LLM) AgentTurn(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 24<<20)
+	var input service.LLMAgentInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			response.Fail(c, http.StatusRequestEntityTooLarge, "Agent 请求过大")
+			return
+		}
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	user := service.AllService.UserService.CurUser(c)
+	result, err := service.AgentLLM(c.Request.Context(), user.Id, input)
+	if err != nil {
+		code := 101
+		switch {
+		case errors.Is(err, service.ErrLLMChatConflict), errors.Is(err, service.ErrLLMModelRemoved):
+			code = http.StatusConflict
+		case errors.Is(err, service.ErrLLMChatBusy):
+			code = http.StatusTooManyRequests
+		}
+		response.Fail(c, code, err.Error())
+		return
+	}
+	response.Success(c, result)
+}
+
 func (co *LLM) Models(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	models, err := service.ListLLMModels(c.Request.Context())

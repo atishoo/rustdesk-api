@@ -107,10 +107,13 @@ func AdminRedirectAllowed(redirect, origin string) bool {
 	return err == nil && !strings.ContainsAny(redirect, "?#") && urlOrigin(target) == normalizeOrigin(origin) && AdminRedirectOriginAllowed(origin)
 }
 
-// AdminCors 在登录限制器之前处理管理端请求，包括浏览器预检。
+// AdminCors 在登录限制器之前处理管理端和 Computer Use 浏览器请求，包括预检。
 func AdminCors() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.Request.URL.Path != "/api/admin" && !strings.HasPrefix(c.Request.URL.Path, "/api/admin/") {
+		path := c.Request.URL.Path
+		adminPath := path == "/api/admin" || strings.HasPrefix(path, "/api/admin/")
+		computerUsePath := path == "/api/computer-use" || strings.HasPrefix(path, "/api/computer-use/")
+		if !adminPath && !computerUsePath {
 			c.Next()
 			return
 		}
