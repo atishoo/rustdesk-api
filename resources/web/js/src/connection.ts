@@ -446,6 +446,7 @@ export default class Connection {
 
         if (!test_delay.from_client) {
           this._ws?.sendMessage({ test_delay });
+          if (this._managedTarget) this.runtime.pushEvent("quality", test_delay);
         }
       } else if (msg?.login_response) {
         const r = msg?.login_response;
@@ -505,7 +506,7 @@ export default class Connection {
       } else if (msg?.cursor_position) {
         this.runtime.pushEvent("cursor_position", msg?.cursor_position);
       } else if (msg?.misc) {
-        if (!this.handleMisc(msg?.misc)) break;
+        if (!(await this.handleMisc(msg.misc))) break;
       } else if (msg?.audio_frame) {
         this.runtime.playAudio(msg?.audio_frame.data);
       }
@@ -697,7 +698,7 @@ export default class Connection {
     return "";
   }
 
-  handleMisc(misc: message.Misc) {
+  async handleMisc(misc: message.Misc) {
     if (misc.audio_format) {
       this.runtime.initAudio(
         misc.audio_format.channels,
@@ -719,13 +720,20 @@ export default class Connection {
         case message.PermissionInfo_Permission.Audio:
           name = "audio";
           break;
+        case message.PermissionInfo_Permission.Recording:
+          name = "recording";
+          break;
+        case message.PermissionInfo_Permission.Restart:
+          name = "restart";
+          break;
         default:
           return true;
       }
       this.runtime.pushEvent("permission", { [name]: p.enabled });
     } else if (misc.switch_display) {
-      void this.loadVideoDecoder().catch((error) => this.msgbox("error", "Video Error", String(error)));
       this.runtime.pushEvent("switch_display", misc.switch_display);
+      // Leave the first keyframe in the socket queue until the new decoder is ready.
+      await this.loadVideoDecoder();
     } else if (misc.close_reason) {
       this.msgbox("error", "Connection Error", misc.close_reason);
       this.close();
@@ -915,11 +923,11 @@ export default class Connection {
     }
   }
 
-  setImageQuality(value: string) {
+  setImageQuality(value: string, fps = 0) {
     this.setOption("image-quality", value);
     const image_quality = this.getImageQualityEnum(value, false);
     if (image_quality == undefined) return;
-    const option = message.OptionMessage.fromPartial({ image_quality });
+    const option = message.OptionMessage.fromPartial({ image_quality, custom_fps: fps });
     const misc = message.Misc.fromPartial({ option });
     this._ws?.sendMessage({ misc });
   }

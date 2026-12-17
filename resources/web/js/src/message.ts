@@ -631,6 +631,8 @@ export interface DisplayInfo {
   height: number;
   name: string;
   online: boolean;
+  cursor_embedded: boolean;
+  scale: number;
 }
 
 export interface PortForward {
@@ -672,6 +674,7 @@ export interface PeerInfo {
   version: string;
   conn_id: number;
   features: Features | undefined;
+  resolutions: SupportedResolutions | undefined;
 }
 
 export interface LoginResponse {
@@ -896,12 +899,28 @@ export interface Cliprdr {
   file_contents_response?: CliprdrFileContentsResponse | undefined;
 }
 
+export interface Resolution {
+  width: number;
+  height: number;
+}
+
+export interface DisplayResolution {
+  display: number;
+  resolution: Resolution | undefined;
+}
+
+export interface SupportedResolutions {
+  resolutions: Resolution[];
+}
+
 export interface SwitchDisplay {
   display: number;
   x: number;
   y: number;
   width: number;
   height: number;
+  cursor_embedded: boolean;
+  resolutions: SupportedResolutions | undefined;
 }
 
 export interface PermissionInfo {
@@ -914,6 +933,8 @@ export enum PermissionInfo_Permission {
   Clipboard = 2,
   Audio = 3,
   File = 4,
+  Restart = 5,
+  Recording = 6,
   UNRECOGNIZED = -1,
 }
 
@@ -931,6 +952,12 @@ export function permissionInfo_PermissionFromJSON(object: any): PermissionInfo_P
     case 4:
     case "File":
       return PermissionInfo_Permission.File;
+    case 5:
+    case "Restart":
+      return PermissionInfo_Permission.Restart;
+    case 6:
+    case "Recording":
+      return PermissionInfo_Permission.Recording;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -948,6 +975,10 @@ export function permissionInfo_PermissionToJSON(object: PermissionInfo_Permissio
       return "Audio";
     case PermissionInfo_Permission.File:
       return "File";
+    case PermissionInfo_Permission.Restart:
+      return "Restart";
+    case PermissionInfo_Permission.Recording:
+      return "Recording";
     case PermissionInfo_Permission.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";
@@ -964,6 +995,7 @@ export interface OptionMessage {
   disable_audio: OptionMessage_BoolOption;
   disable_clipboard: OptionMessage_BoolOption;
   enable_file_transfer: OptionMessage_BoolOption;
+  custom_fps: number;
 }
 
 export enum OptionMessage_BoolOption {
@@ -1008,6 +1040,8 @@ export function optionMessage_BoolOptionToJSON(object: OptionMessage_BoolOption)
 export interface TestDelay {
   time: number;
   from_client: boolean;
+  last_delay: number;
+  target_bitrate: number;
 }
 
 export interface PublicKey {
@@ -1204,6 +1238,9 @@ export interface Misc {
   refresh_video?: boolean | undefined;
   video_received?: boolean | undefined;
   back_notification?: BackNotification | undefined;
+  restart_remote_device?: boolean | undefined;
+  client_record_status?: boolean | undefined;
+  change_display_resolution?: DisplayResolution | undefined;
 }
 
 export interface Message {
@@ -1610,7 +1647,7 @@ export const IdPk = {
 };
 
 function createBaseDisplayInfo(): DisplayInfo {
-  return { x: 0, y: 0, width: 0, height: 0, name: "", online: false };
+  return { x: 0, y: 0, width: 0, height: 0, name: "", online: false, cursor_embedded: false, scale: 0 };
 }
 
 export const DisplayInfo = {
@@ -1632,6 +1669,12 @@ export const DisplayInfo = {
     }
     if (message.online === true) {
       writer.uint32(48).bool(message.online);
+    }
+    if (message.cursor_embedded === true) {
+      writer.uint32(56).bool(message.cursor_embedded);
+    }
+    if (message.scale !== 0) {
+      writer.uint32(73).double(message.scale);
     }
     return writer;
   },
@@ -1661,6 +1704,12 @@ export const DisplayInfo = {
         case 6:
           message.online = reader.bool();
           break;
+        case 7:
+          message.cursor_embedded = reader.bool();
+          break;
+        case 9:
+          message.scale = reader.double();
+          break;
         default:
           reader.skipType(tag & 7);
           break;
@@ -1677,6 +1726,8 @@ export const DisplayInfo = {
       height: isSet(object.height) ? Number(object.height) : 0,
       name: isSet(object.name) ? String(object.name) : "",
       online: isSet(object.online) ? Boolean(object.online) : false,
+      cursor_embedded: isSet(object.cursor_embedded) ? Boolean(object.cursor_embedded) : false,
+      scale: isSet(object.scale) ? Number(object.scale) : 0,
     };
   },
 
@@ -1688,6 +1739,8 @@ export const DisplayInfo = {
     message.height !== undefined && (obj.height = Math.round(message.height));
     message.name !== undefined && (obj.name = message.name);
     message.online !== undefined && (obj.online = message.online);
+    message.cursor_embedded !== undefined && (obj.cursor_embedded = message.cursor_embedded);
+    message.scale !== undefined && (obj.scale = message.scale);
     return obj;
   },
 
@@ -1703,6 +1756,8 @@ export const DisplayInfo = {
     message.height = object.height ?? 0;
     message.name = object.name ?? "";
     message.online = object.online ?? false;
+    message.cursor_embedded = object.cursor_embedded ?? false;
+    message.scale = object.scale ?? 0;
     return message;
   },
 };
@@ -2075,6 +2130,7 @@ function createBasePeerInfo(): PeerInfo {
     version: "",
     conn_id: 0,
     features: undefined,
+    resolutions: undefined,
   };
 }
 
@@ -2106,6 +2162,9 @@ export const PeerInfo = {
     }
     if (message.features !== undefined) {
       Features.encode(message.features, writer.uint32(74).fork()).ldelim();
+    }
+    if (message.resolutions !== undefined) {
+      SupportedResolutions.encode(message.resolutions, writer.uint32(90).fork()).ldelim();
     }
     return writer;
   },
@@ -2144,6 +2203,9 @@ export const PeerInfo = {
         case 9:
           message.features = Features.decode(reader, reader.uint32());
           break;
+        case 11:
+          message.resolutions = SupportedResolutions.decode(reader, reader.uint32());
+          break;
         default:
           reader.skipType(tag & 7);
           break;
@@ -2163,6 +2225,7 @@ export const PeerInfo = {
       version: isSet(object.version) ? String(object.version) : "",
       conn_id: isSet(object.conn_id) ? Number(object.conn_id) : 0,
       features: isSet(object.features) ? Features.fromJSON(object.features) : undefined,
+      resolutions: isSet(object.resolutions) ? SupportedResolutions.fromJSON(object.resolutions) : undefined,
     };
   },
 
@@ -2181,6 +2244,8 @@ export const PeerInfo = {
     message.version !== undefined && (obj.version = message.version);
     message.conn_id !== undefined && (obj.conn_id = Math.round(message.conn_id));
     message.features !== undefined && (obj.features = message.features ? Features.toJSON(message.features) : undefined);
+    message.resolutions !== undefined &&
+      (obj.resolutions = message.resolutions ? SupportedResolutions.toJSON(message.resolutions) : undefined);
     return obj;
   },
 
@@ -2200,6 +2265,9 @@ export const PeerInfo = {
     message.conn_id = object.conn_id ?? 0;
     message.features = (object.features !== undefined && object.features !== null)
       ? Features.fromPartial(object.features)
+      : undefined;
+    message.resolutions = (object.resolutions !== undefined && object.resolutions !== null)
+      ? SupportedResolutions.fromPartial(object.resolutions)
       : undefined;
     return message;
   },
@@ -4903,8 +4971,192 @@ export const Cliprdr = {
   },
 };
 
+function createBaseResolution(): Resolution {
+  return { width: 0, height: 0 };
+}
+
+export const Resolution = {
+  encode(message: Resolution, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.width !== 0) {
+      writer.uint32(8).int32(message.width);
+    }
+    if (message.height !== 0) {
+      writer.uint32(16).int32(message.height);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): Resolution {
+    const reader = input instanceof _m0.Reader ? input : new _m0.Reader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseResolution();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.width = reader.int32();
+          break;
+        case 2:
+          message.height = reader.int32();
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+
+  fromJSON(object: any): Resolution {
+    return {
+      width: isSet(object.width) ? Number(object.width) : 0,
+      height: isSet(object.height) ? Number(object.height) : 0,
+    };
+  },
+
+  toJSON(message: Resolution): unknown {
+    const obj: any = {};
+    message.width !== undefined && (obj.width = Math.round(message.width));
+    message.height !== undefined && (obj.height = Math.round(message.height));
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<Resolution>, I>>(base?: I): Resolution {
+    return Resolution.fromPartial(base ?? {});
+  },
+
+  fromPartial<I extends Exact<DeepPartial<Resolution>, I>>(object: I): Resolution {
+    const message = createBaseResolution();
+    message.width = object.width ?? 0;
+    message.height = object.height ?? 0;
+    return message;
+  },
+};
+
+function createBaseDisplayResolution(): DisplayResolution {
+  return { display: 0, resolution: undefined };
+}
+
+export const DisplayResolution = {
+  encode(message: DisplayResolution, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.display !== 0) {
+      writer.uint32(8).int32(message.display);
+    }
+    if (message.resolution !== undefined) {
+      Resolution.encode(message.resolution, writer.uint32(18).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): DisplayResolution {
+    const reader = input instanceof _m0.Reader ? input : new _m0.Reader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseDisplayResolution();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.display = reader.int32();
+          break;
+        case 2:
+          message.resolution = Resolution.decode(reader, reader.uint32());
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+
+  fromJSON(object: any): DisplayResolution {
+    return {
+      display: isSet(object.display) ? Number(object.display) : 0,
+      resolution: isSet(object.resolution) ? Resolution.fromJSON(object.resolution) : undefined,
+    };
+  },
+
+  toJSON(message: DisplayResolution): unknown {
+    const obj: any = {};
+    message.display !== undefined && (obj.display = Math.round(message.display));
+    message.resolution !== undefined &&
+      (obj.resolution = message.resolution ? Resolution.toJSON(message.resolution) : undefined);
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<DisplayResolution>, I>>(base?: I): DisplayResolution {
+    return DisplayResolution.fromPartial(base ?? {});
+  },
+
+  fromPartial<I extends Exact<DeepPartial<DisplayResolution>, I>>(object: I): DisplayResolution {
+    const message = createBaseDisplayResolution();
+    message.display = object.display ?? 0;
+    message.resolution = (object.resolution !== undefined && object.resolution !== null)
+      ? Resolution.fromPartial(object.resolution)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseSupportedResolutions(): SupportedResolutions {
+  return { resolutions: [] };
+}
+
+export const SupportedResolutions = {
+  encode(message: SupportedResolutions, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    for (const v of message.resolutions) {
+      Resolution.encode(v!, writer.uint32(10).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SupportedResolutions {
+    const reader = input instanceof _m0.Reader ? input : new _m0.Reader(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSupportedResolutions();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          message.resolutions.push(Resolution.decode(reader, reader.uint32()));
+          break;
+        default:
+          reader.skipType(tag & 7);
+          break;
+      }
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SupportedResolutions {
+    return {
+      resolutions: Array.isArray(object?.resolutions) ? object.resolutions.map((e: any) => Resolution.fromJSON(e)) : [],
+    };
+  },
+
+  toJSON(message: SupportedResolutions): unknown {
+    const obj: any = {};
+    if (message.resolutions) {
+      obj.resolutions = message.resolutions.map((e) => e ? Resolution.toJSON(e) : undefined);
+    } else {
+      obj.resolutions = [];
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SupportedResolutions>, I>>(base?: I): SupportedResolutions {
+    return SupportedResolutions.fromPartial(base ?? {});
+  },
+
+  fromPartial<I extends Exact<DeepPartial<SupportedResolutions>, I>>(object: I): SupportedResolutions {
+    const message = createBaseSupportedResolutions();
+    message.resolutions = object.resolutions?.map((e) => Resolution.fromPartial(e)) || [];
+    return message;
+  },
+};
+
 function createBaseSwitchDisplay(): SwitchDisplay {
-  return { display: 0, x: 0, y: 0, width: 0, height: 0 };
+  return { display: 0, x: 0, y: 0, width: 0, height: 0, cursor_embedded: false, resolutions: undefined };
 }
 
 export const SwitchDisplay = {
@@ -4923,6 +5175,12 @@ export const SwitchDisplay = {
     }
     if (message.height !== 0) {
       writer.uint32(40).int32(message.height);
+    }
+    if (message.cursor_embedded === true) {
+      writer.uint32(48).bool(message.cursor_embedded);
+    }
+    if (message.resolutions !== undefined) {
+      SupportedResolutions.encode(message.resolutions, writer.uint32(58).fork()).ldelim();
     }
     return writer;
   },
@@ -4949,6 +5207,12 @@ export const SwitchDisplay = {
         case 5:
           message.height = reader.int32();
           break;
+        case 6:
+          message.cursor_embedded = reader.bool();
+          break;
+        case 7:
+          message.resolutions = SupportedResolutions.decode(reader, reader.uint32());
+          break;
         default:
           reader.skipType(tag & 7);
           break;
@@ -4964,6 +5228,8 @@ export const SwitchDisplay = {
       y: isSet(object.y) ? Number(object.y) : 0,
       width: isSet(object.width) ? Number(object.width) : 0,
       height: isSet(object.height) ? Number(object.height) : 0,
+      cursor_embedded: isSet(object.cursor_embedded) ? Boolean(object.cursor_embedded) : false,
+      resolutions: isSet(object.resolutions) ? SupportedResolutions.fromJSON(object.resolutions) : undefined,
     };
   },
 
@@ -4974,6 +5240,9 @@ export const SwitchDisplay = {
     message.y !== undefined && (obj.y = Math.round(message.y));
     message.width !== undefined && (obj.width = Math.round(message.width));
     message.height !== undefined && (obj.height = Math.round(message.height));
+    message.cursor_embedded !== undefined && (obj.cursor_embedded = message.cursor_embedded);
+    message.resolutions !== undefined &&
+      (obj.resolutions = message.resolutions ? SupportedResolutions.toJSON(message.resolutions) : undefined);
     return obj;
   },
 
@@ -4988,6 +5257,10 @@ export const SwitchDisplay = {
     message.y = object.y ?? 0;
     message.width = object.width ?? 0;
     message.height = object.height ?? 0;
+    message.cursor_embedded = object.cursor_embedded ?? false;
+    message.resolutions = (object.resolutions !== undefined && object.resolutions !== null)
+      ? SupportedResolutions.fromPartial(object.resolutions)
+      : undefined;
     return message;
   },
 };
@@ -5065,6 +5338,7 @@ function createBaseOptionMessage(): OptionMessage {
     disable_audio: 0,
     disable_clipboard: 0,
     enable_file_transfer: 0,
+    custom_fps: 0,
   };
 }
 
@@ -5096,6 +5370,9 @@ export const OptionMessage = {
     }
     if (message.enable_file_transfer !== 0) {
       writer.uint32(72).int32(message.enable_file_transfer);
+    }
+    if (message.custom_fps !== 0) {
+      writer.uint32(88).int32(message.custom_fps);
     }
     return writer;
   },
@@ -5134,6 +5411,9 @@ export const OptionMessage = {
         case 9:
           message.enable_file_transfer = reader.int32() as any;
           break;
+        case 11:
+          message.custom_fps = reader.int32();
+          break;
         default:
           reader.skipType(tag & 7);
           break;
@@ -5161,6 +5441,7 @@ export const OptionMessage = {
       enable_file_transfer: isSet(object.enable_file_transfer)
         ? optionMessage_BoolOptionFromJSON(object.enable_file_transfer)
         : 0,
+      custom_fps: isSet(object.custom_fps) ? Number(object.custom_fps) : 0,
     };
   },
 
@@ -5179,6 +5460,7 @@ export const OptionMessage = {
       (obj.disable_clipboard = optionMessage_BoolOptionToJSON(message.disable_clipboard));
     message.enable_file_transfer !== undefined &&
       (obj.enable_file_transfer = optionMessage_BoolOptionToJSON(message.enable_file_transfer));
+    message.custom_fps !== undefined && (obj.custom_fps = Math.round(message.custom_fps));
     return obj;
   },
 
@@ -5197,12 +5479,13 @@ export const OptionMessage = {
     message.disable_audio = object.disable_audio ?? 0;
     message.disable_clipboard = object.disable_clipboard ?? 0;
     message.enable_file_transfer = object.enable_file_transfer ?? 0;
+    message.custom_fps = object.custom_fps ?? 0;
     return message;
   },
 };
 
 function createBaseTestDelay(): TestDelay {
-  return { time: 0, from_client: false };
+  return { time: 0, from_client: false, last_delay: 0, target_bitrate: 0 };
 }
 
 export const TestDelay = {
@@ -5212,6 +5495,12 @@ export const TestDelay = {
     }
     if (message.from_client === true) {
       writer.uint32(16).bool(message.from_client);
+    }
+    if (message.last_delay !== 0) {
+      writer.uint32(24).uint32(message.last_delay);
+    }
+    if (message.target_bitrate !== 0) {
+      writer.uint32(32).uint32(message.target_bitrate);
     }
     return writer;
   },
@@ -5229,6 +5518,12 @@ export const TestDelay = {
         case 2:
           message.from_client = reader.bool();
           break;
+        case 3:
+          message.last_delay = reader.uint32();
+          break;
+        case 4:
+          message.target_bitrate = reader.uint32();
+          break;
         default:
           reader.skipType(tag & 7);
           break;
@@ -5241,6 +5536,8 @@ export const TestDelay = {
     return {
       time: isSet(object.time) ? Number(object.time) : 0,
       from_client: isSet(object.from_client) ? Boolean(object.from_client) : false,
+      last_delay: isSet(object.last_delay) ? Number(object.last_delay) : 0,
+      target_bitrate: isSet(object.target_bitrate) ? Number(object.target_bitrate) : 0,
     };
   },
 
@@ -5248,6 +5545,8 @@ export const TestDelay = {
     const obj: any = {};
     message.time !== undefined && (obj.time = Math.round(message.time));
     message.from_client !== undefined && (obj.from_client = message.from_client);
+    message.last_delay !== undefined && (obj.last_delay = Math.round(message.last_delay));
+    message.target_bitrate !== undefined && (obj.target_bitrate = Math.round(message.target_bitrate));
     return obj;
   },
 
@@ -5259,6 +5558,8 @@ export const TestDelay = {
     const message = createBaseTestDelay();
     message.time = object.time ?? 0;
     message.from_client = object.from_client ?? false;
+    message.last_delay = object.last_delay ?? 0;
+    message.target_bitrate = object.target_bitrate ?? 0;
     return message;
   },
 };
@@ -5588,6 +5889,9 @@ function createBaseMisc(): Misc {
     refresh_video: undefined,
     video_received: undefined,
     back_notification: undefined,
+    restart_remote_device: undefined,
+    client_record_status: undefined,
+    change_display_resolution: undefined,
   };
 }
 
@@ -5619,6 +5923,15 @@ export const Misc = {
     }
     if (message.back_notification !== undefined) {
       BackNotification.encode(message.back_notification, writer.uint32(106).fork()).ldelim();
+    }
+    if (message.restart_remote_device !== undefined) {
+      writer.uint32(112).bool(message.restart_remote_device);
+    }
+    if (message.client_record_status !== undefined) {
+      writer.uint32(232).bool(message.client_record_status);
+    }
+    if (message.change_display_resolution !== undefined) {
+      DisplayResolution.encode(message.change_display_resolution, writer.uint32(290).fork()).ldelim();
     }
     return writer;
   },
@@ -5657,6 +5970,15 @@ export const Misc = {
         case 13:
           message.back_notification = BackNotification.decode(reader, reader.uint32());
           break;
+        case 14:
+          message.restart_remote_device = reader.bool();
+          break;
+        case 29:
+          message.client_record_status = reader.bool();
+          break;
+        case 36:
+          message.change_display_resolution = DisplayResolution.decode(reader, reader.uint32());
+          break;
         default:
           reader.skipType(tag & 7);
           break;
@@ -5678,6 +6000,11 @@ export const Misc = {
       back_notification: isSet(object.back_notification)
         ? BackNotification.fromJSON(object.back_notification)
         : undefined,
+      restart_remote_device: isSet(object.restart_remote_device) ? Boolean(object.restart_remote_device) : undefined,
+      client_record_status: isSet(object.client_record_status) ? Boolean(object.client_record_status) : undefined,
+      change_display_resolution: isSet(object.change_display_resolution)
+        ? DisplayResolution.fromJSON(object.change_display_resolution)
+        : undefined,
     };
   },
 
@@ -5698,6 +6025,12 @@ export const Misc = {
     message.back_notification !== undefined && (obj.back_notification = message.back_notification
       ? BackNotification.toJSON(message.back_notification)
       : undefined);
+    message.restart_remote_device !== undefined && (obj.restart_remote_device = message.restart_remote_device);
+    message.client_record_status !== undefined && (obj.client_record_status = message.client_record_status);
+    message.change_display_resolution !== undefined &&
+      (obj.change_display_resolution = message.change_display_resolution
+        ? DisplayResolution.toJSON(message.change_display_resolution)
+        : undefined);
     return obj;
   },
 
@@ -5728,6 +6061,12 @@ export const Misc = {
     message.back_notification = (object.back_notification !== undefined && object.back_notification !== null)
       ? BackNotification.fromPartial(object.back_notification)
       : undefined;
+    message.restart_remote_device = object.restart_remote_device ?? undefined;
+    message.client_record_status = object.client_record_status ?? undefined;
+    message.change_display_resolution =
+      (object.change_display_resolution !== undefined && object.change_display_resolution !== null)
+        ? DisplayResolution.fromPartial(object.change_display_resolution)
+        : undefined;
     return message;
   },
 };

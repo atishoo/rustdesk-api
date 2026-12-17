@@ -12,6 +12,8 @@ export type ManagedRemoteOptions = {
   canvas: HTMLCanvasElement;
   target: ConnectionTarget;
   launchSession: string;
+  muted: boolean;
+  disableClipboard: boolean;
   onEvent(event: RemoteEvent): void;
 };
 
@@ -25,7 +27,14 @@ export interface ManagedRemote {
   releaseInput(): void;
   refresh(): void;
   switchDisplay(index: number): void;
+  changeResolution(display: number, index: number): void;
   ctrlAltDel(): void;
+  lockScreen(): void;
+  restart(): void;
+  chat(text: string): void;
+  setRecording(active: boolean): void;
+  setQuality(quality: "low" | "balanced" | "best" | number, fps: number): void;
+  setOption(name: "disable-audio" | "disable-clipboard" | "show-remote-cursor" | "lock-after-session-end", enabled: boolean): void;
 }
 
 let dependencies: Promise<void> | undefined;
@@ -77,15 +86,23 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
   let running = false;
   let attempt = 0;
   let failed = false;
-  let display = 0;
-  let keyboardAllowed = true;
+  let permissions: Record<string, boolean> = {};
   let audioWorker: Worker | undefined;
   let player: any;
   let connection: Connection;
   const pressedKeys = new Map<string, string>();
   const pressedButtons = new Set<number>();
-  const cursors = new Map<number, string>();
+  const cursors = new Map<number, { url: string; hotx: number; hoty: number }>();
   const sink = (window as any).YUVCanvas.attach(canvas);
+  const inputDisplay = () => {
+    const peer = connection._peerInfo;
+    if (!peer) return;
+    const screen = peer.displays[peer.current_display];
+    // Wayland uses logical coordinates. macOS converts Retina coordinates on the peer.
+    if (!screen || peer.platform !== "Linux" || screen.scale <= 1) return screen;
+    const { x, y, width, height, scale } = screen;
+    return { x, y, width: Math.floor(width / scale), height: Math.floor(height / scale) };
+  };
   const emit = (name: string, value: Record<string, unknown> = {}) => {
     if (!closed) onEvent({ name, ...value });
   };
@@ -124,15 +141,24 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
       emit("frame", { width: canvas.width, height: canvas.height });
     },
     pushEvent: (name, value) => {
-      if (name === "peer_info") display = value.current_display;
-      if (name === "switch_display") {
-        display = value.display;
-        const screen = connection._peerInfo?.displays[display];
-        if (screen) Object.assign(screen, { x: value.x, y: value.y, width: value.width, height: value.height });
+      if (name === "switch_display" && connection._peerInfo) {
+        const peer = connection._peerInfo;
+        peer.current_display = value.display;
+        peer.resolutions = value.resolutions;
+        const screen = peer.displays[value.display];
+        if (screen) Object.assign(screen, { x: value.x, y: value.y, width: value.width, height: value.height, cursor_embedded: value.cursor_embedded });
       }
-      if (name === "permission" && typeof value.keyboard === "boolean") {
-        if (!value.keyboard) releaseInput();
-        keyboardAllowed = value.keyboard;
+      if (name === "permission") {
+        Object.assign(permissions, value);
+        if (value.keyboard === false) releaseInput();
+        if (value.audio === false) stopAudio();
+      }
+      if (name === "cursor_position") {
+        const screen = inputDisplay();
+        if (screen?.width && screen.height) {
+          emit(name, { x: (value.x - screen.x) / screen.width, y: (value.y - screen.y) / screen.height });
+        }
+        return;
       }
       if (name === "cursor_data" && value.width > 0 && value.height > 0 && value.colors?.length === value.width * value.height * 4) {
         const image = document.createElement("canvas");
@@ -141,30 +167,40 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
         const context = image.getContext("2d");
         if (context) {
           context.putImageData(new ImageData(new Uint8ClampedArray(value.colors), value.width, value.height), 0, 0);
-          cursors.set(value.id, `url("${image.toDataURL()}") ${value.hotx} ${value.hoty}, default`);
-          canvas.style.cursor = cursors.get(value.id)!;
+          cursors.set(value.id, { url: image.toDataURL(), hotx: value.hotx, hoty: value.hoty });
         }
-      } else if (name === "cursor_id") canvas.style.cursor = cursors.get(value.id) || "default";
+      }
+      if (name === "cursor_data" || name === "cursor_id") {
+        const cursor = cursors.get(value.id);
+        canvas.style.cursor = cursor ? `url("${cursor.url}") ${cursor.hotx} ${cursor.hoty}, default` : "default";
+        emit("cursor_shape", cursor);
+        return;
+      }
       emit(name, value);
     },
-    copyToClipboard: (text) => emit("clipboard", { text }),
+    copyToClipboard: (text) => {
+      if (permissions.keyboard !== false && permissions.clipboard !== false && !connection.getOption("disable-clipboard")) emit("clipboard", { text });
+    },
     initAudio: (channels, sampleRate) => {
       stopAudio();
-      if (closed) return;
+      if (closed || permissions.audio === false) return;
       try {
         player = new PCMPlayer({ channels, sampleRate, inputCodec: "Int16", flushTime: 250 });
-        player.volume(1);
-        const worker = new Worker("/webclient/libopus.js");
+        player.volume(connection.getOption("disable-audio") ? 0 : 1);
+        const worker = new Worker("/webclient/libopus.js?v=74b70c72");
         audioWorker = worker;
         worker.onmessage = (event) => { if (!closed && audioWorker === worker && player) player.feed(event.data); };
         worker.onerror = () => { if (audioWorker === worker) { stopAudio(); emit("audio_error", { text: "远程音频不可用" }); } };
         worker.postMessage({ channels, sampleRate });
       } catch { stopAudio(); emit("audio_error", { text: "远程音频不可用" }); }
     },
-    playAudio: (packet) => { if (!closed) audioWorker?.postMessage(packet, [packet.buffer]); },
+    playAudio: (packet) => { if (!closed && !connection.getOption("disable-audio")) audioWorker?.postMessage(packet, [packet.buffer]); },
   };
   connection = new Connection(runtime);
-  const canInput = () => !closed && keyboardAllowed && Boolean(connection._peerInfo) && connection._ws?._status === "open";
+  connection._options["disable-audio"] = options.muted;
+  connection._options["disable-clipboard"] = options.disableClipboard;
+  const connected = () => !closed && Boolean(connection._peerInfo) && connection._ws?._status === "open";
+  const canInput = () => connected() && permissions.keyboard !== false;
   const resumeAudio = () => { if (player?.audioCtx?.state === "suspended") void player.continue().catch(() => undefined); };
   const session: ManagedRemote = {
     async start() {
@@ -174,7 +210,7 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
       stopAudio();
       cursors.clear();
       canvas.style.cursor = "default";
-      keyboardAllowed = true;
+      permissions = {};
       failed = false;
       running = true;
       emit("msgbox", { type: "connecting", title: "正在连接", text: "" });
@@ -223,7 +259,7 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
       if (kind === 1) pressedButtons.add(button);
       else if (kind === 2) pressedButtons.delete(button);
       if (kind !== 3) {
-        const screen = connection._peerInfo?.displays[display];
+        const screen = inputDisplay();
         if (screen) {
           x = Math.max(0, Math.min(screen.width - 1, Math.round(x * screen.width / Math.max(1, canvas.width)))) + screen.x;
           y = Math.max(0, Math.min(screen.height - 1, Math.round(y * screen.height / Math.max(1, canvas.height)))) + screen.y;
@@ -242,7 +278,40 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
     switchDisplay(index) {
       if (!closed && connection._peerInfo?.displays[index]) { releaseInput(); connection.switchDisplay(index); }
     },
+    changeResolution(display, index) {
+      const resolution = connection._peerInfo?.resolutions?.resolutions[index];
+      if (!canInput() || display !== connection._peerInfo?.current_display || !resolution) return;
+      releaseInput();
+      connection._ws?.sendMessage({ misc: { change_display_resolution: { display, resolution } } });
+    },
     ctrlAltDel() { if (canInput()) connection.ctrlAltDel(); },
+    lockScreen() { if (canInput()) connection.lockScreen(); },
+    restart() {
+      if (canInput() && permissions.restart !== false) connection._ws?.sendMessage({ misc: { restart_remote_device: true } });
+    },
+    chat(text) {
+      if (connected() && text.trim()) connection._ws?.sendMessage({ misc: { chat_message: { text } } });
+    },
+    setRecording(active) {
+      if (connected() && (!active || permissions.recording !== false)) connection._ws?.sendMessage({ misc: { client_record_status: active } });
+    },
+    setQuality(quality, fps) {
+      if (!connected()) return;
+      if (typeof quality === "number") {
+        connection._ws?.sendMessage({ misc: { option: { custom_image_quality: quality << 8, custom_fps: fps } } });
+      } else {
+        connection.setImageQuality(quality, fps);
+      }
+    },
+    setOption(name, enabled) {
+      if (!connected() || Boolean(connection.getOption(name)) === enabled) return;
+      if (name === "lock-after-session-end" && enabled && permissions.keyboard === false) return;
+      connection.toggleOption(name);
+      if (name === "disable-audio") {
+        player?.volume(enabled ? 0 : 1);
+        if (!enabled) resumeAudio();
+      }
+    },
   };
   const changedSession = (event: StorageEvent) => {
     if (event.storageArea === localStorage && (event.key === "capylink-web-token" || event.key === null) && !readManagedLaunchToken(launchSession)) {

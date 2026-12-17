@@ -5543,13 +5543,17 @@ if(Module["ENVIRONMENT"] != "NODE")
   libopus = Module;
 
 var dec;
-var i = 0;
 self.addEventListener('message', (e) => {
   if (e.data.channels > 0) {
-    if (dec) dec.destroy();
-    dec = new Decoder(e.data.channels, e.data.sampleRate);
-  } else {
+    const init = () => {
+      if (dec) dec.destroy();
+      dec = new Decoder(e.data.channels, e.data.sampleRate);
+    };
+    if (Module.loaded) init();
+    else Module.onload = init;
+  } else if (dec) {
     dec.input(e.data);
-    self.postMessage(dec.output().slice(0));
+    const samples = dec.output();
+    if (samples) self.postMessage(samples.slice(0));
   }
 });

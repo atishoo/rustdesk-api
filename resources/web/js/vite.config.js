@@ -2,6 +2,8 @@ import { defineConfig } from 'vite';
 import { resolve } from 'path';
 
 export default defineConfig({
+    // pcm-player logs the playback clock on every audio flush.
+    esbuild: { pure: ['console.log'] },
     build: {
         manifest: false,
         rollupOptions: {
