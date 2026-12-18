@@ -26,7 +26,7 @@ type AddressBook struct {
 // @Param is_my query int false "是否是我的"
 // @Success 200 {object} response.Response{data=model.AddressBookList}
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book/list [get]
+// @Router /address-books [get]
 // @Security token
 func (ct *AddressBook) List(c *gin.Context) {
 	query := &admin.AddressBookQuery{}
@@ -71,7 +71,7 @@ func (ct *AddressBook) List(c *gin.Context) {
 // @Param body body admin.AddressBookForm true "地址簿信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book/delete [post]
+// @Router /address-books/delete [post]
 // @Security token
 func (ct *AddressBook) Delete(c *gin.Context) {
 	f := &admin.AddressBookForm{}
@@ -102,6 +102,13 @@ func (ct *AddressBook) Delete(c *gin.Context) {
 	response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 }
 
+// @Tags 地址簿
+// @Summary 从设备批量创建地址簿记录
+// @Accept json
+// @Param body body admin.BatchCreateFromPeersForm true "从设备批量创建地址簿记录"
+// @Success 200 {object} response.Response
+// @Router /address-books/batch-create-from-devices [post]
+// @Security token
 func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	f := &admin.BatchCreateFromPeersForm{}
 	if err := c.ShouldBindJSON(f); err != nil {

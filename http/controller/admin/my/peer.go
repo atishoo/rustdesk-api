@@ -30,7 +30,7 @@ type Peer struct {
 // @Param uuids query string false "uuids 用逗号分隔"
 // @Success 200 {object} response.Response{data=model.PeerList}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/peer/list [get]
+// @Router /me/devices [get]
 // @Security token
 func (ct *Peer) List(c *gin.Context) {
 	query := &admin.PeerQuery{}
@@ -73,7 +73,7 @@ func (ct *Peer) List(c *gin.Context) {
 // @Produce json
 // @Param body body admin.PeerForm true "设备记录和别名，空字符串清空别名"
 // @Success 200 {object} response.Response
-// @Router /admin/my/peer/update [post]
+// @Router /me/devices/update [post]
 // @Security token
 func (ct *Peer) UpdateAlias(c *gin.Context) {
 	var form admin.PeerForm
@@ -102,7 +102,7 @@ func (ct *Peer) UpdateAlias(c *gin.Context) {
 // @Produce json
 // @Param body body admin.DeviceCredentialForm true "设备身份和认证挑战"
 // @Success 200 {object} response.Response{data=string}
-// @Router /admin/my/peer/device-credential [post]
+// @Router /me/devices/device-credential [post]
 // @Security token
 func (ct *Peer) ResolveDeviceCredential(c *gin.Context) {
 	var form admin.DeviceCredentialForm
@@ -132,7 +132,7 @@ func (ct *Peer) ResolveDeviceCredential(c *gin.Context) {
 // @Param body body admin.BatchUpdateTagsForm true "设备标签"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/my/peer/batchUpdateTags [post]
+// @Router /me/devices/batch-update-tags [post]
 // @Security token
 func (ct *Peer) BatchUpdateTags(c *gin.Context) {
 	f := &admin.BatchUpdateTagsForm{}
@@ -163,6 +163,13 @@ func (ct *Peer) BatchUpdateTags(c *gin.Context) {
 }
 
 // ShareByWebClient 直接分享当前账号的设备。
+// @Tags 我的设备
+// @Summary 创建网页远控分享
+// @Accept json
+// @Param body body admin.ShareByWebClientForm true "创建网页远控分享"
+// @Success 200 {object} response.Response
+// @Router /me/devices/share [post]
+// @Security token
 func (ct *Peer) ShareByWebClient(c *gin.Context) {
 	f := &admin.ShareByWebClientForm{}
 	if err := c.ShouldBindJSON(f); err != nil {

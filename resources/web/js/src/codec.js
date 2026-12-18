@@ -21,26 +21,35 @@
 */
 import { simd } from "wasm-feature-detect";
 
-export async function loadVp9(callback, signal) {
-  if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+export async function loadVp9(signal) {
   const isSIMD = await simd();
-  const Codec = await new Promise((resolve) => {
-    // The OGV worker factory captures one Worker; each connection needs its own factory.
-    window.OGVLoader.loadClass(
-      isSIMD ? "OGVDecoderVideoVP9SIMDW" : "OGVDecoderVideoVP9W",
-      resolve,
-      { worker: true, threading: true },
-    );
+  if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+  return new Promise((resolve, reject) => {
+    let decoder;
+    let finished = false;
+    const finish = (error) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+      if (error) {
+        decoder?.close();
+        reject(error);
+      } else resolve(decoder);
+    };
+    const abort = () => finish(new DOMException("Aborted", "AbortError"));
+    // OGV may never call back if either cross-origin worker script fails to load.
+    const timer = setTimeout(() => finish(new Error("视频解码器初始化超时")), 15000);
+    signal.addEventListener("abort", abort);
+    const init = async (Codec) => {
+      try {
+        decoder = await Codec({ videoFormat: {} });
+        if (finished) decoder.close();
+        else decoder.init(() => finish());
+      } catch (error) { finish(error); }
+    };
+    try {
+      window.OGVLoader.loadClass(isSIMD ? "OGVDecoderVideoVP9SIMDW" : "OGVDecoderVideoVP9W", init, { worker: true, threading: true });
+    } catch (error) { finish(error); }
   });
-  const decoder = await Codec({ videoFormat: {} });
-  await new Promise((resolve, reject) => {
-    const clear = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); };
-    const abort = () => { clear(); decoder.close(); reject(new DOMException("Aborted", "AbortError")); };
-    const timer = setTimeout(() => { clear(); decoder.close(); reject(new Error("视频解码器初始化超时")); }, 15000);
-    signal?.addEventListener('abort', abort, { once: true });
-    if (signal?.aborted) { abort(); return; }
-    decoder.init(() => { clear(); resolve(); });
-  });
-  callback?.(decoder);
-  return decoder;
 }

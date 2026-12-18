@@ -27,7 +27,7 @@ type User struct {
 // @Param id path int true "ID"
 // @Success 200 {object} response.Response{data=model.User}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/detail/{id} [get]
+// @Router /users/{id} [get]
 // @Security token
 func (ct *User) Detail(c *gin.Context) {
 	id := c.Param("id")
@@ -50,7 +50,7 @@ func (ct *User) Detail(c *gin.Context) {
 // @Param body body admin.UserForm true "管理员信息"
 // @Success 200 {object} response.Response{data=model.User}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/create [post]
+// @Router /users [post]
 // @Security token
 func (ct *User) Create(c *gin.Context) {
 	f := &admin.UserForm{}
@@ -86,7 +86,7 @@ func (ct *User) Create(c *gin.Context) {
 // @Param nickname query string false "昵称"
 // @Success 200 {object} response.Response{data=model.UserList}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/list [get]
+// @Router /users [get]
 // @Security token
 func (ct *User) List(c *gin.Context) {
 	query := &admin.UserQuery{}
@@ -118,7 +118,7 @@ func (ct *User) List(c *gin.Context) {
 // @Param body body admin.UserForm true "用户信息"
 // @Success 200 {object} response.Response{data=model.User}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/update [post]
+// @Router /users/update [post]
 // @Security token
 func (ct *User) Update(c *gin.Context) {
 	f := &admin.UserForm{}
@@ -162,7 +162,7 @@ func (ct *User) Update(c *gin.Context) {
 // @Produce json
 // @Param body body admin.UserStatusForm true "用户状态"
 // @Success 200 {object} response.Response
-// @Router /admin/user/updateStatus [post]
+// @Router /users/update-status [post]
 // @Security token
 func (ct *User) UpdateStatus(c *gin.Context) {
 	f := &admin.UserStatusForm{}
@@ -182,6 +182,13 @@ func (ct *User) UpdateStatus(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags 用户
+// @Summary 调整账号积分
+// @Accept json
+// @Param body body admin.UserPointsForm true "调整账号积分"
+// @Success 200 {object} response.Response
+// @Router /users/adjust-points [post]
+// @Security token
 func (ct *User) AdjustPoints(c *gin.Context) {
 	var form admin.UserPointsForm
 	if err := c.ShouldBindJSON(&form); err != nil {
@@ -204,7 +211,7 @@ func (ct *User) AdjustPoints(c *gin.Context) {
 // @Param body body admin.UserForm true "用户信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/user/delete [post]
+// @Router /users/delete [post]
 // @Security token
 func (ct *User) Delete(c *gin.Context) {
 	f := &admin.UserForm{}
@@ -249,7 +256,7 @@ func userChangeErrorMessage(c *gin.Context, err error) string {
 // @Param body body admin.UserPasswordForm true "用户信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/user/updatePassword [post]
+// @Router /users/change-password [post]
 // @Security token
 func (ct *User) UpdatePassword(c *gin.Context) {
 	f := &admin.UserPasswordForm{}
@@ -283,7 +290,7 @@ func (ct *User) UpdatePassword(c *gin.Context) {
 // @Produce  json
 // @Success 200 {object} response.Response{data=adResp.LoginPayload}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/current [get]
+// @Router /users/me [get]
 // @Security token
 func (ct *User) Current(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
@@ -301,7 +308,7 @@ func (ct *User) Current(c *gin.Context) {
 // @Param body body admin.ChangeCurPasswordForm true "用户信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/user/changeCurPwd [post]
+// @Router /auth/change-password [post]
 // @Security token
 func (ct *User) ChangeCurPwd(c *gin.Context) {
 	f := &admin.ChangeCurPasswordForm{}
@@ -340,7 +347,7 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 // @Produce  json
 // @Success 200 {object} response.Response{data=[]adResp.UserOauthItem}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/myOauth [get]
+// @Router /auth/oauth/bindings [get]
 // @Security token
 func (ct *User) MyOauth(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
@@ -367,6 +374,12 @@ func (ct *User) MyOauth(c *gin.Context) {
 }
 
 // EmailCode sends a one-time verification code for registration or password reset.
+// @Tags 登录
+// @Summary 发送邮箱验证码
+// @Accept json
+// @Param body body admin.EmailCodeForm true "发送邮箱验证码"
+// @Success 200 {object} response.Response
+// @Router /auth/email-code [post]
 func (ct *User) EmailCode(c *gin.Context) {
 	f := &admin.EmailCodeForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -385,6 +398,12 @@ func (ct *User) EmailCode(c *gin.Context) {
 }
 
 // Register
+// @Tags 登录
+// @Summary 注册账号
+// @Accept json
+// @Param body body admin.RegisterForm true "注册账号"
+// @Success 200 {object} response.Response
+// @Router /auth/register [post]
 func (ct *User) Register(c *gin.Context) {
 	enabled, err := service.RegistrationState()
 	if err != nil {
@@ -435,6 +454,12 @@ func (ct *User) Register(c *gin.Context) {
 }
 
 // ResetPassword resets a local account password after email verification.
+// @Tags 登录
+// @Summary 通过邮箱验证码重置密码
+// @Accept json
+// @Param body body admin.ResetPasswordForm true "通过邮箱验证码重置密码"
+// @Success 200 {object} response.Response
+// @Router /auth/reset-password [post]
 func (ct *User) ResetPassword(c *gin.Context) {
 	f := &admin.ResetPasswordForm{}
 	if err := c.ShouldBindJSON(f); err != nil {

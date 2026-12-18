@@ -26,7 +26,7 @@ type Peer struct {
 // @Param id path int true "ID"
 // @Success 200 {object} response.Response{data=model.Peer}
 // @Failure 500 {object} response.Response
-// @Router /admin/peer/detail/{id} [get]
+// @Router /devices/{id} [get]
 // @Security token
 func (ct *Peer) Detail(c *gin.Context) {
 	id := c.Param("id")
@@ -55,7 +55,7 @@ func (ct *Peer) Detail(c *gin.Context) {
 // @Param collection_id query int false "地址簿 ID；0 为各账号默认地址簿，仅返回同账号可唯一定位的本部署成员设备"
 // @Success 200 {object} response.Response{data=model.PeerList}
 // @Failure 500 {object} response.Response
-// @Router /admin/peer/list [get]
+// @Router /devices [get]
 // @Security token
 func (ct *Peer) List(c *gin.Context) {
 	query := &admin.PeerQuery{}
@@ -127,7 +127,7 @@ func (ct *Peer) List(c *gin.Context) {
 // @Param body body admin.PeerForm true "设备信息"
 // @Success 200 {object} response.Response{data=model.Peer}
 // @Failure 500 {object} response.Response
-// @Router /admin/peer/update [post]
+// @Router /devices/update [post]
 // @Security token
 func (ct *Peer) Update(c *gin.Context) {
 	f := &admin.PeerForm{}
@@ -157,7 +157,7 @@ func (ct *Peer) Update(c *gin.Context) {
 // @Param body body admin.PeerForm true "设备信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/peer/delete [post]
+// @Router /devices/delete [post]
 // @Security token
 func (ct *Peer) Delete(c *gin.Context) {
 	f := &admin.PeerForm{}
@@ -193,7 +193,7 @@ func (ct *Peer) Delete(c *gin.Context) {
 // @Param body body admin.PeerBatchDeleteForm true "设备id"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/peer/batchDelete [post]
+// @Router /devices/batch-delete [post]
 // @Security token
 func (ct *Peer) BatchDelete(c *gin.Context) {
 	f := &admin.PeerBatchDeleteForm{}
@@ -213,6 +213,13 @@ func (ct *Peer) BatchDelete(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags 设备
+// @Summary 查询设备简要信息
+// @Accept json
+// @Param body body admin.SimpleDataQuery true "查询设备简要信息"
+// @Success 200 {object} response.Response
+// @Router /devices/simple-data [post]
+// @Security token
 func (ct *Peer) SimpleData(c *gin.Context) {
 	f := &admin.SimpleDataQuery{}
 	if err := c.ShouldBindJSON(f); err != nil {

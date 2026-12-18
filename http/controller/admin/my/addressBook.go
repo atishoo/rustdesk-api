@@ -24,7 +24,7 @@ type AddressBook struct{}
 // @Param user_id query int false "用户id"
 // @Success 200 {object} response.Response{data=model.AddressBookList}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/address_book/list [get]
+// @Router /me/address-books [get]
 // @Security token
 func (ct *AddressBook) List(c *gin.Context) {
 	query := &admin.AddressBookQuery{}
@@ -70,7 +70,7 @@ func (ct *AddressBook) List(c *gin.Context) {
 // @Param body body admin.AddressBookForm true "地址簿信息"
 // @Success 200 {object} response.Response{data=model.AddressBook}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/address_book/create [post]
+// @Router /me/address-books [post]
 // @Security token
 func (ct *AddressBook) Create(c *gin.Context) {
 	f := &admin.AddressBookForm{}
@@ -116,7 +116,7 @@ func (ct *AddressBook) Create(c *gin.Context) {
 // @Param body body admin.PersonalAddressBookUpdateForm true "地址簿信息"
 // @Success 200 {object} response.Response{data=model.AddressBook}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/address_book/update [post]
+// @Router /me/address-books/update [post]
 // @Security token
 func (ct *AddressBook) Update(c *gin.Context) {
 	f := &admin.AddressBookUpdateForm{}
@@ -177,7 +177,7 @@ func (ct *AddressBook) Update(c *gin.Context) {
 // @Param body body admin.AddressBookForm true "地址簿信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/my/address_book/delete [post]
+// @Router /me/address-books/delete [post]
 // @Security token
 func (ct *AddressBook) Delete(c *gin.Context) {
 	f := &admin.AddressBookForm{}
@@ -213,6 +213,14 @@ func (ct *AddressBook) Delete(c *gin.Context) {
 	response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 	return
 }
+
+// @Tags 我的地址簿
+// @Summary 从我的设备批量添加地址簿记录
+// @Accept json
+// @Param body body admin.BatchCreateFromPeersForm true "从我的设备批量添加地址簿记录"
+// @Success 200 {object} response.Response
+// @Router /me/address-books/batch-create-from-devices [post]
+// @Security token
 func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	f := &admin.BatchCreateFromPeersForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -263,6 +271,13 @@ func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags 我的地址簿
+// @Summary 批量更新地址簿标签
+// @Accept json
+// @Param body body admin.BatchUpdateTagsForm true "批量更新地址簿标签"
+// @Success 200 {object} response.Response
+// @Router /me/address-books/batch-update-tags [post]
+// @Security token
 func (ct *AddressBook) BatchUpdateTags(c *gin.Context) {
 	f := &admin.BatchUpdateTagsForm{}
 	if err := c.ShouldBindJSON(f); err != nil {

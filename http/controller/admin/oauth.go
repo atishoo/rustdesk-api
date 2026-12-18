@@ -21,6 +21,12 @@ type Oauth struct {
 }
 
 // Info
+// @Tags Oauth
+// @Summary 查询授权请求
+// @Param code query string true "授权码"
+// @Success 200 {object} response.Response
+// @Router /auth/oauth/info [get]
+// @Security token
 func (o *Oauth) Info(c *gin.Context) {
 	code := c.Query("code")
 	if code == "" {
@@ -35,6 +41,13 @@ func (o *Oauth) Info(c *gin.Context) {
 	response.Success(c, v)
 }
 
+// @Tags Oauth
+// @Summary 发起第三方账号绑定
+// @Accept json
+// @Param body body admin.BindOauthForm true "发起第三方账号绑定"
+// @Success 200 {object} response.Response
+// @Router /auth/oauth/bind [post]
+// @Security token
 func (o *Oauth) ToBind(c *gin.Context) {
 	f := &adminReq.BindOauthForm{}
 	err := c.ShouldBindJSON(f)
@@ -76,6 +89,13 @@ func (o *Oauth) ToBind(c *gin.Context) {
 }
 
 // Confirm 确认授权登录
+// @Tags Oauth
+// @Summary 确认授权登录
+// @Accept json
+// @Param body body admin.OauthConfirmForm true "确认授权登录"
+// @Success 200 {object} response.Response
+// @Router /auth/oauth/confirm [post]
+// @Security token
 func (o *Oauth) Confirm(c *gin.Context) {
 	j := &adminReq.OauthConfirmForm{}
 	err := c.ShouldBindJSON(j)
@@ -105,6 +125,13 @@ func (o *Oauth) Confirm(c *gin.Context) {
 	response.Success(c, v)
 }
 
+// @Tags Oauth
+// @Summary 确认第三方账号绑定
+// @Accept json
+// @Param body body admin.OauthConfirmForm true "确认第三方账号绑定"
+// @Success 200 {object} response.Response
+// @Router /auth/oauth/bind-confirm [post]
+// @Security token
 func (o *Oauth) BindConfirm(c *gin.Context) {
 	j := &adminReq.OauthConfirmForm{}
 	err := c.ShouldBindJSON(j)
@@ -164,6 +191,13 @@ func (o *Oauth) BindConfirm(c *gin.Context) {
 	response.Success(c, gin.H{"ticket": ticket})
 }
 
+// @Tags Oauth
+// @Summary 解绑第三方账号
+// @Accept json
+// @Param body body admin.UnBindOauthForm true "解绑第三方账号"
+// @Success 200 {object} response.Response
+// @Router /auth/oauth/unbind [post]
+// @Security token
 func (o *Oauth) Unbind(c *gin.Context) {
 	f := &adminReq.UnBindOauthForm{}
 	err := c.ShouldBindJSON(f)
@@ -201,7 +235,7 @@ func (o *Oauth) Unbind(c *gin.Context) {
 // @Param id path int true "ID"
 // @Success 200 {object} response.Response{data=model.Oauth}
 // @Failure 500 {object} response.Response
-// @Router /admin/oauth/detail/{id} [get]
+// @Router /auth/oauth/providers/{id} [get]
 // @Security token
 func (o *Oauth) Detail(c *gin.Context) {
 	id := c.Param("id")
@@ -225,7 +259,7 @@ func (o *Oauth) Detail(c *gin.Context) {
 // @Param body body admin.OauthForm true "Oauth信息"
 // @Success 200 {object} response.Response{data=model.Oauth}
 // @Failure 500 {object} response.Response
-// @Router /admin/oauth/create [post]
+// @Router /auth/oauth/providers [post]
 // @Security token
 func (o *Oauth) Create(c *gin.Context) {
 	f := &admin.OauthForm{}
@@ -267,7 +301,7 @@ func (o *Oauth) Create(c *gin.Context) {
 // @Param page_size query int false "页大小"
 // @Success 200 {object} response.Response{data=model.OauthList}
 // @Failure 500 {object} response.Response
-// @Router /admin/oauth/list [get]
+// @Router /auth/oauth/providers [get]
 // @Security token
 func (o *Oauth) List(c *gin.Context) {
 	query := &admin.PageQuery{}
@@ -292,7 +326,7 @@ func (o *Oauth) List(c *gin.Context) {
 // @Param body body admin.OauthForm true "Oauth信息"
 // @Success 200 {object} response.Response{data=model.OauthList}
 // @Failure 500 {object} response.Response
-// @Router /admin/oauth/update [post]
+// @Router /auth/oauth/providers/update [post]
 // @Security token
 func (o *Oauth) Update(c *gin.Context) {
 	f := &admin.OauthForm{}
@@ -334,7 +368,7 @@ func (o *Oauth) Update(c *gin.Context) {
 // @Param body body admin.OauthForm true "Oauth信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/oauth/delete [post]
+// @Router /auth/oauth/providers/delete [post]
 // @Security token
 func (o *Oauth) Delete(c *gin.Context) {
 	f := &admin.OauthForm{}

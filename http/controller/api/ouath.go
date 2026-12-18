@@ -272,11 +272,11 @@ func (o *Oauth) OauthCallback(c *gin.Context) {
 					c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthExpired"})
 					return
 				}
+				console := global.Config.App.AdminURL
 				if webAdmin {
-					c.Redirect(http.StatusFound, oauthCache.RedirectURL+"#/oauth/bind/"+cacheKey)
-				} else {
-					c.Redirect(http.StatusFound, "/_admin/#/oauth/bind/"+cacheKey)
+					console = oauthCache.RedirectURL
 				}
+				c.Redirect(http.StatusFound, console+"#/oauth/bind/"+cacheKey)
 				return
 			}
 

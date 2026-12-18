@@ -22,7 +22,7 @@ import (
 // @Produce json
 // @Param body body object true "昵称表单，nickname 为 1 至 32 个字符"
 // @Success 200 {object} response.Response{data=admin.LoginPayload}
-// @Router /admin/user/profile [put]
+// @Router /users/me [put]
 // @Security token
 func (ct *User) UpdateProfile(c *gin.Context) {
 	var form struct {
@@ -54,7 +54,7 @@ func (ct *User) UpdateProfile(c *gin.Context) {
 // @Produce json
 // @Param avatar formData file true "头像图片"
 // @Success 200 {object} response.Response{data=admin.LoginPayload}
-// @Router /admin/user/avatar [post]
+// @Router /users/me/avatar [post]
 // @Security token
 func (ct *User) UploadAvatar(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, upload.MaxAvatarBytes+(64<<10))
@@ -105,7 +105,7 @@ func (ct *User) UploadAvatar(c *gin.Context) {
 // @Param name path string true "头像文件名"
 // @Success 200 {file} file "PNG 头像"
 // @Failure 404 {string} string "头像不存在"
-// @Router /avatar/{name} [get]
+// @Router /api/avatar/{name} [get]
 func (ct *User) Avatar(c *gin.Context) {
 	path := upload.AvatarPath(upload.AvatarURLPrefix + c.Param("name"))
 	if path == "" {

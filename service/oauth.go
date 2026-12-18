@@ -176,8 +176,7 @@ func (os *OauthService) BeginAuth(op string) (error error, state, verifier, nonc
 		if op != model.OauthTypeWebauth || !Config.App.WebSso {
 			return errors.New("ConfigNotFound"), "", "", "", ""
 		}
-		url = Config.Capylink.ApiServer + "/_admin/#/oauth/" + state
-		//url = "http://localhost:8888/_admin/#/oauth/" + code
+		url = Config.App.AdminURL + "#/oauth/" + state
 		return nil, state, verifier, nonce, url
 	}
 	err, oauthInfo, oauthConfig, _ := os.GetOauthConfig(op)

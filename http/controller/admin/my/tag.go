@@ -25,7 +25,7 @@ type Tag struct{}
 // @Param user_id query int false "用户id"
 // @Success 200 {object} response.Response{data=model.TagList}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/tag/list [get]
+// @Router /me/tags [get]
 // @Security token
 func (ct *Tag) List(c *gin.Context) {
 	query := &admin.TagQuery{}
@@ -49,7 +49,7 @@ func (ct *Tag) List(c *gin.Context) {
 // @Param body body admin.TagForm true "标签信息"
 // @Success 200 {object} response.Response{data=model.Tag}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/tag/create [post]
+// @Router /me/tags [post]
 // @Security token
 func (ct *Tag) Create(c *gin.Context) {
 	f := &admin.TagForm{}
@@ -86,7 +86,7 @@ func (ct *Tag) Create(c *gin.Context) {
 // @Param body body admin.TagForm true "标签信息"
 // @Success 200 {object} response.Response{data=model.Tag}
 // @Failure 500 {object} response.Response
-// @Router /admin/my/tag/update [post]
+// @Router /me/tags/update [post]
 // @Security token
 func (ct *Tag) Update(c *gin.Context) {
 	f := &admin.TagForm{}
@@ -145,7 +145,7 @@ func (ct *Tag) Update(c *gin.Context) {
 // @Param body body admin.TagForm true "标签信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/my/tag/delete [post]
+// @Router /me/tags/delete [post]
 // @Security token
 func (ct *Tag) Delete(c *gin.Context) {
 	f := &admin.TagForm{}

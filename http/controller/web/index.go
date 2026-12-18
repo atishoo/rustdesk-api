@@ -11,10 +11,6 @@ import (
 type Index struct {
 }
 
-func (i *Index) Index(c *gin.Context) {
-	c.Redirect(302, "/_admin/")
-}
-
 func (i *Index) ConfigJs(c *gin.Context) {
 	config := global.Config.Capylink
 	apiServer, _ := json.Marshal(config.ApiServer)

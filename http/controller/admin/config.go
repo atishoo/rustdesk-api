@@ -15,6 +15,11 @@ import (
 type Config struct {
 }
 
+// @Tags ADMIN
+// @Summary 获取大模型配置
+// @Success 200 {object} response.Response
+// @Router /config/llm [get]
+// @Security token
 func (co *Config) LLMConfig(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	setting, err := service.GetLLMConfig(c.Request.Context())
@@ -25,18 +30,46 @@ func (co *Config) LLMConfig(c *gin.Context) {
 	response.Success(c, setting)
 }
 
+// @Tags ADMIN
+// @Summary 保存大模型配置
+// @Accept json
+// @Param body body service.LLMConfigInput true "保存大模型配置"
+// @Success 200 {object} response.Response
+// @Router /config/llm [post]
+// @Security token
 func (co *Config) UpdateLLMConfig(c *gin.Context) {
 	handleLLMConfig(c, service.SaveLLMConfig)
 }
 
+// @Tags ADMIN
+// @Summary 测试大模型连接
+// @Accept json
+// @Param body body service.LLMConfigInput true "测试大模型连接"
+// @Success 200 {object} response.Response
+// @Router /config/llm/test [post]
+// @Security token
 func (co *Config) TestLLMConfig(c *gin.Context) {
 	handleLLMConfig(c, service.TestLLMConfig)
 }
 
+// @Tags ADMIN
+// @Summary 查询服务商提供的模型
+// @Accept json
+// @Param body body service.LLMConfigInput true "查询服务商提供的模型"
+// @Success 200 {object} response.Response
+// @Router /config/llm/discover [post]
+// @Security token
 func (co *Config) DiscoverLLMModels(c *gin.Context) {
 	handleLLMConfig(c, service.DiscoverLLMModels)
 }
 
+// @Tags ADMIN
+// @Summary 删除大模型配置
+// @Accept json
+// @Param body body service.LLMConfigInput true "删除大模型配置"
+// @Success 200 {object} response.Response
+// @Router /config/llm/delete [post]
+// @Security token
 func (co *Config) DeleteLLMConfig(c *gin.Context) {
 	handleLLMConfig(c, func(ctx context.Context, input service.LLMConfigInput) (any, error) {
 		return nil, service.DeleteLLMConfig(ctx, input.ID, *input.Revision)
@@ -84,7 +117,7 @@ type ldapConfigForm struct {
 // @Produce  json
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/config/server [get]
+// @Router /config/server [get]
 // @Security token
 func (co *Config) ServerConfig(c *gin.Context) {
 	cf := &response.ServerConfigResponse{
@@ -105,7 +138,7 @@ func (co *Config) ServerConfig(c *gin.Context) {
 // @Produce  json
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/config/app [get]
+// @Router /config/app [get]
 // @Security token
 func (co *Config) AppConfig(c *gin.Context) {
 	registerEnabled, err := service.RegistrationState()
@@ -117,6 +150,13 @@ func (co *Config) AppConfig(c *gin.Context) {
 }
 
 // UpdateAppConfig updates administrator-controlled platform settings.
+// @Tags ADMIN
+// @Summary 更新注册开关
+// @Accept json
+// @Param body body object true "注册开关 register，布尔值"
+// @Success 200 {object} response.Response
+// @Router /config/app [post]
+// @Security token
 func (co *Config) UpdateAppConfig(c *gin.Context) {
 	var form struct {
 		Register *bool `json:"register"`
@@ -133,6 +173,11 @@ func (co *Config) UpdateAppConfig(c *gin.Context) {
 }
 
 // LdapConfig returns the persisted LDAP directory configuration.
+// @Tags ADMIN
+// @Summary 获取 LDAP 配置
+// @Success 200 {object} response.Response
+// @Router /config/ldap [get]
+// @Security token
 func (co *Config) LdapConfig(c *gin.Context) {
 	setting, err := service.GetLdapSetting()
 	if err != nil {
@@ -153,6 +198,13 @@ func (co *Config) LdapConfig(c *gin.Context) {
 }
 
 // UpdateLdapConfig persists and activates the LDAP directory configuration.
+// @Tags ADMIN
+// @Summary 保存 LDAP 配置
+// @Accept json
+// @Param body body ldapConfigForm true "保存 LDAP 配置"
+// @Success 200 {object} response.Response
+// @Router /config/ldap [post]
+// @Security token
 func (co *Config) UpdateLdapConfig(c *gin.Context) {
 	var form ldapConfigForm
 	if err := c.ShouldBindJSON(&form); err != nil || form.Enable == nil || form.Revision == nil || form.TlsVerify == nil {

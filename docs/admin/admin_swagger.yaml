@@ -1,4 +1,4 @@
-basePath: /api
+basePath: /
 definitions:
   admin.AddressBookForm:
     properties:
@@ -59,6 +59,21 @@ definitions:
     required:
     - ids
     type: object
+  admin.BatchCreateFromPeersForm:
+    properties:
+      collection_id:
+        type: integer
+      peer_ids:
+        items:
+          type: integer
+        type: array
+      tags:
+        items:
+          type: string
+        type: array
+      user_id:
+        type: integer
+    type: object
   admin.BatchUpdateTagsForm:
     properties:
       row_ids:
@@ -69,6 +84,24 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  admin.BindOauthForm:
+    properties:
+      op:
+        type: string
+      redirect_url:
+        type: string
+    required:
+    - op
+    type: object
+  admin.CapylinkCmd:
+    properties:
+      cmd:
+        type: string
+      option:
+        type: string
+      target:
+        type: string
     type: object
   admin.ChangeCurPasswordForm:
     properties:
@@ -81,6 +114,30 @@ definitions:
         type: string
     required:
     - new_password
+    type: object
+  admin.DeviceCredentialForm:
+    properties:
+      challenge:
+        type: string
+      id:
+        type: string
+      peer_key:
+        type: string
+      salt:
+        type: string
+    type: object
+  admin.EmailCodeForm:
+    properties:
+      email:
+        type: string
+      purpose:
+        enum:
+        - register
+        - reset_password
+        type: string
+    required:
+    - email
+    - purpose
     type: object
   admin.LoginLogIds:
     properties:
@@ -107,6 +164,13 @@ definitions:
         type: array
       token:
         type: string
+    type: object
+  admin.OauthConfirmForm:
+    properties:
+      code:
+        type: string
+    required:
+    - code
     type: object
   admin.OauthForm:
     properties:
@@ -203,12 +267,81 @@ definitions:
     - row_id
     - user_id
     type: object
+  admin.RegisterForm:
+    properties:
+      code:
+        type: string
+      confirm_password:
+        maxLength: 32
+        minLength: 4
+        type: string
+      email:
+        type: string
+      password:
+        maxLength: 32
+        minLength: 4
+        type: string
+    required:
+    - code
+    - confirm_password
+    - email
+    - password
+    type: object
+  admin.ResetPasswordForm:
+    properties:
+      code:
+        type: string
+      confirm_password:
+        maxLength: 32
+        minLength: 4
+        type: string
+      email:
+        type: string
+      password:
+        maxLength: 32
+        minLength: 4
+        type: string
+    required:
+    - code
+    - confirm_password
+    - email
+    - password
+    type: object
+  admin.ShareByWebClientForm:
+    properties:
+      expire:
+        enum:
+        - 0
+        - 300
+        - 1800
+        - 3600
+        - 86400
+        type: integer
+      id:
+        type: string
+      password:
+        type: string
+      row_id:
+        minimum: 1
+        type: integer
+    required:
+    - id
+    - password
+    - row_id
+    type: object
   admin.ShareRecordForm:
     properties:
       id:
         type: integer
       user_id:
         type: integer
+    type: object
+  admin.SimpleDataQuery:
+    properties:
+      ids:
+        items:
+          type: string
+        type: array
     type: object
   admin.TagForm:
     properties:
@@ -223,6 +356,15 @@ definitions:
     required:
     - color
     - name
+    type: object
+  admin.UnBindOauthForm:
+    properties:
+      ldap_password:
+        type: string
+      op:
+        type: string
+    required:
+    - op
     type: object
   admin.UserForm:
     properties:
@@ -270,6 +412,16 @@ definitions:
     - id
     - password
     type: object
+  admin.UserPointsForm:
+    properties:
+      delta:
+        type: integer
+      id:
+        type: integer
+    required:
+    - delta
+    - id
+    type: object
   admin.UserStatusForm:
     properties:
       id:
@@ -293,6 +445,38 @@ definitions:
     required:
     - ids
     type: object
+  admin.ldapConfigForm:
+    properties:
+      admin_password:
+        type: string
+      base_dn:
+        type: string
+      bind_dn:
+        type: string
+      bind_password:
+        type: string
+      enable:
+        type: boolean
+      revision:
+        type: integer
+      tls_ca_file:
+        type: string
+      tls_verify:
+        type: boolean
+      url:
+        type: string
+      user:
+        $ref: '#/definitions/model.LdapUserSetting'
+    type: object
+  api.DeviceInfoInLogin:
+    properties:
+      name:
+        type: string
+      os:
+        type: string
+      type:
+        type: string
+    type: object
   api.OidcAuthQuery:
     properties:
       code:
@@ -300,6 +484,19 @@ definitions:
       id:
         type: string
       ticket:
+        type: string
+      uuid:
+        type: string
+    type: object
+  api.OidcAuthRequest:
+    properties:
+      deviceInfo:
+        $ref: '#/definitions/api.DeviceInfoInLogin'
+      id:
+        type: string
+      op:
+        type: string
+      redirect_url:
         type: string
       uuid:
         type: string
@@ -465,6 +662,10 @@ definitions:
     properties:
       created_at:
         type: string
+      from_alias:
+        type: string
+      from_device_name:
+        type: string
       from_name:
         type: string
       from_peer:
@@ -484,7 +685,11 @@ definitions:
         type: integer
       path:
         type: string
+      peer_alias:
+        type: string
       peer_id:
+        type: string
+      peer_name:
         type: string
       type:
         type: integer
@@ -505,6 +710,48 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  model.LLMModel:
+    properties:
+      id:
+        type: string
+      input_price:
+        type: string
+      input_types:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      output_price:
+        type: string
+      reasoning_efforts:
+        items:
+          type: string
+        type: array
+    type: object
+  model.LdapUserSetting:
+    properties:
+      admin_group:
+        type: string
+      allow_group:
+        type: string
+      base_dn:
+        type: string
+      email:
+        type: string
+      enable_attr:
+        type: string
+      enable_attr_value:
+        type: string
+      filter:
+        type: string
+      first_name:
+        type: string
+      last_name:
+        type: string
+      sync:
+        type: boolean
     type: object
   model.LoginLog:
     properties:
@@ -661,6 +908,25 @@ definitions:
       total:
         type: integer
     type: object
+  model.ServerCmd:
+    properties:
+      alias:
+        type: string
+      cmd:
+        type: string
+      created_at:
+        type: string
+      explain:
+        type: string
+      id:
+        type: integer
+      option:
+        type: string
+      target:
+        type: string
+      updated_at:
+        type: string
+    type: object
   model.StatusCode:
     enum:
     - 1
@@ -669,6 +935,9 @@ definitions:
     x-enum-comments:
       COMMON_STATUS_DISABLED: 通用状态 禁用
       COMMON_STATUS_ENABLE: 通用状态 启用
+    x-enum-descriptions:
+    - 通用状态 启用
+    - 通用状态 禁用
     x-enum-varnames:
     - COMMON_STATUS_ENABLE
     - COMMON_STATUS_DISABLED
@@ -718,6 +987,8 @@ definitions:
         type: boolean
       nickname:
         type: string
+      points:
+        type: integer
       remark:
         type: string
       status:
@@ -783,41 +1054,182 @@ definitions:
       message:
         type: string
     type: object
+  service.LLMAgentInput:
+    properties:
+      config_id:
+        type: integer
+      messages:
+        items:
+          $ref: '#/definitions/service.LLMAgentMessage'
+        type: array
+      model:
+        type: string
+      reasoning_effort:
+        type: string
+      revision:
+        type: integer
+      tools:
+        items:
+          $ref: '#/definitions/service.LLMTool'
+        type: array
+    type: object
+  service.LLMAgentMessage:
+    properties:
+      block_order:
+        items:
+          type: string
+        type: array
+      content: {}
+      name:
+        type: string
+      reasoning_content:
+        type: string
+      reasoning_items:
+        items:
+          $ref: '#/definitions/service.agentReasoningItem'
+        type: array
+      role:
+        type: string
+      thinking_blocks:
+        items:
+          additionalProperties: {}
+          type: object
+        type: array
+      tool_call_id:
+        type: string
+      tool_calls:
+        items:
+          $ref: '#/definitions/service.LLMToolCall'
+        type: array
+    type: object
+  service.LLMAttachment:
+    properties:
+      data:
+        type: string
+      mime_type:
+        type: string
+      name:
+        type: string
+    type: object
+  service.LLMChatInput:
+    properties:
+      config_id:
+        type: integer
+      messages:
+        items:
+          $ref: '#/definitions/service.LLMMessage'
+        type: array
+      model:
+        type: string
+      reasoning_effort:
+        type: string
+      revision:
+        type: integer
+    type: object
+  service.LLMConfigInput:
+    properties:
+      api_key:
+        type: string
+      base_url:
+        type: string
+      id:
+        type: integer
+      model:
+        type: string
+      models:
+        items:
+          $ref: '#/definitions/model.LLMModel'
+        type: array
+      name:
+        type: string
+      provider:
+        type: string
+      revision:
+        type: integer
+    required:
+    - revision
+    type: object
+  service.LLMMessage:
+    properties:
+      attachments:
+        items:
+          $ref: '#/definitions/service.LLMAttachment'
+        type: array
+      content:
+        type: string
+      reasoning_content:
+        type: string
+      role:
+        type: string
+    type: object
+  service.LLMTool:
+    properties:
+      function:
+        $ref: '#/definitions/service.LLMToolFunction'
+      type:
+        type: string
+    type: object
+  service.LLMToolCall:
+    properties:
+      extra_content:
+        $ref: '#/definitions/service.llmGeminiToolContent'
+      function:
+        $ref: '#/definitions/service.LLMToolFunction'
+      id:
+        type: string
+      type:
+        type: string
+    type: object
+  service.LLMToolFunction:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      parameters:
+        additionalProperties: {}
+        type: object
+    type: object
+  service.agentReasoningItem:
+    properties:
+      content:
+        items:
+          $ref: '#/definitions/service.agentResponseText'
+        type: array
+      encrypted_content:
+        type: string
+      id:
+        type: string
+      status:
+        type: string
+      summary:
+        items:
+          $ref: '#/definitions/service.agentResponseText'
+        type: array
+      type:
+        type: string
+    type: object
+  service.agentResponseText:
+    properties:
+      text:
+        type: string
+      type:
+        type: string
+    type: object
+  service.llmGeminiToolContent:
+    properties:
+      google:
+        properties:
+          thought_signature:
+            type: string
+        type: object
+    type: object
 info:
   contact: {}
-  description: 接口
-  title: 管理系统API
+  title: 卡皮远控管理控制台 API
   version: "1.0"
 paths:
-  /admin/address_book/delete:
-    post:
-      consumes:
-      - application/json
-      description: 地址簿删除
-      parameters:
-      - description: 地址簿信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.AddressBookForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿删除
-      tags:
-      - 地址簿
-  /admin/address_book/list:
+  /address-books:
     get:
       consumes:
       - application/json
@@ -860,100 +1272,28 @@ paths:
       summary: 地址簿列表
       tags:
       - 地址簿
-  /admin/address_book_collection/create:
+  /address-books/batch-create-from-devices:
     post:
       consumes:
       - application/json
-      description: 创建地址簿名称
       parameters:
-      - description: 地址簿名称信息
+      - description: 从设备批量创建地址簿记录
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/model.AddressBookCollection'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBookCollection'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 创建地址簿名称
-      tags:
-      - 地址簿名称
-  /admin/address_book_collection/delete:
-    post:
-      consumes:
-      - application/json
-      description: 地址簿名称删除
-      parameters:
-      - description: 地址簿名称信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.AddressBookCollection'
-      produces:
-      - application/json
+          $ref: '#/definitions/admin.BatchCreateFromPeersForm'
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 地址簿名称删除
+      summary: 从设备批量创建地址簿记录
       tags:
-      - 地址簿名称
-  /admin/address_book_collection/detail/{id}:
-    get:
-      consumes:
-      - application/json
-      description: 地址簿名称详情
-      parameters:
-      - description: ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBookCollection'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿名称详情
-      tags:
-      - 地址簿名称
-  /admin/address_book_collection/list:
+      - 地址簿
+  /address-books/collections:
     get:
       consumes:
       - application/json
@@ -996,7 +1336,99 @@ paths:
       summary: 地址簿名称列表
       tags:
       - 地址簿名称
-  /admin/address_book_collection/update:
+    post:
+      consumes:
+      - application/json
+      description: 创建地址簿名称
+      parameters:
+      - description: 地址簿名称信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AddressBookCollection'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBookCollection'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建地址簿名称
+      tags:
+      - 地址簿名称
+  /address-books/collections/{id}:
+    get:
+      consumes:
+      - application/json
+      description: 地址簿名称详情
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBookCollection'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿名称详情
+      tags:
+      - 地址簿名称
+  /address-books/collections/delete:
+    post:
+      consumes:
+      - application/json
+      description: 地址簿名称删除
+      parameters:
+      - description: 地址簿名称信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AddressBookCollection'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿名称删除
+      tags:
+      - 地址簿名称
+  /address-books/collections/update:
     post:
       consumes:
       - application/json
@@ -1029,18 +1461,18 @@ paths:
       summary: 地址簿名称编辑
       tags:
       - 地址簿名称
-  /admin/audit_conn/batchDelete:
+  /address-books/delete:
     post:
       consumes:
       - application/json
-      description: 链接日志批量删除
+      description: 地址簿删除
       parameters:
-      - description: 链接日志
+      - description: 地址簿信息
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.AuditConnLogIds'
+          $ref: '#/definitions/admin.AddressBookForm'
       produces:
       - application/json
       responses:
@@ -1054,38 +1486,32 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 链接日志批量删除
+      summary: 地址簿删除
       tags:
-      - 链接日志
-  /admin/audit_conn/delete:
-    post:
-      consumes:
-      - application/json
-      description: 链接日志删除
+      - 地址簿
+  /api/avatar/{name}:
+    get:
       parameters:
-      - description: 链接日志信息
-        in: body
-        name: body
+      - description: 头像文件名
+        in: path
+        name: name
         required: true
-        schema:
-          $ref: '#/definitions/model.AuditConn'
+        type: string
       produces:
-      - application/json
+      - image/png
       responses:
         "200":
-          description: OK
+          description: PNG 头像
           schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
+            type: file
+        "404":
+          description: 头像不存在
           schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 链接日志删除
+            type: string
+      summary: 获取头像图片
       tags:
-      - 链接日志
-  /admin/audit_conn/list:
+      - 个人资料
+  /audits:
     get:
       consumes:
       - application/json
@@ -1128,18 +1554,18 @@ paths:
       summary: 链接日志列表
       tags:
       - 链接日志
-  /admin/audit_file/batchDelete:
+  /audits/batch-delete:
     post:
       consumes:
       - application/json
-      description: 文件日志批量删除
+      description: 链接日志批量删除
       parameters:
-      - description: 文件日志
+      - description: 链接日志
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.AuditFileLogIds'
+          $ref: '#/definitions/admin.AuditConnLogIds'
       produces:
       - application/json
       responses:
@@ -1153,21 +1579,21 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 文件日志批量删除
+      summary: 链接日志批量删除
       tags:
-      - 文件日志
-  /admin/audit_file/delete:
+      - 链接日志
+  /audits/delete:
     post:
       consumes:
       - application/json
-      description: 文件日志删除
+      description: 链接日志删除
       parameters:
-      - description: 文件日志信息
+      - description: 链接日志信息
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/model.AuditFile'
+          $ref: '#/definitions/model.AuditConn'
       produces:
       - application/json
       responses:
@@ -1181,10 +1607,10 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 文件日志删除
+      summary: 链接日志删除
       tags:
-      - 文件日志
-  /admin/audit_file/list:
+      - 链接日志
+  /audits/files:
     get:
       consumes:
       - application/json
@@ -1227,81 +1653,18 @@ paths:
       summary: 文件日志列表
       tags:
       - 文件日志
-  /admin/config/app:
-    get:
-      consumes:
-      - application/json
-      description: APP服务配置
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: APP服务配置
-      tags:
-      - ADMIN
-  /admin/config/server:
-    get:
-      consumes:
-      - application/json
-      description: 返回原始 id_server、浏览器信令入口 ws_host 及公钥和中继配置；ws_host 来自运行时配置，为空时浏览器沿用
-        id_server。
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 卡皮远控服务配置
-      tags:
-      - ADMIN
-  /admin/file/oss_token:
-    get:
-      consumes:
-      - application/json
-      description: 获取ossToken
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 获取ossToken
-      tags:
-      - 文件
-  /admin/file/upload:
+  /audits/files/batch-delete:
     post:
       consumes:
-      - multipart/form-data
-      description: 上传文件到本地
+      - application/json
+      description: 文件日志批量删除
       parameters:
-      - description: 上传文件示例
-        in: formData
-        name: file
+      - description: 文件日志
+        in: body
+        name: body
         required: true
-        type: file
+        schema:
+          $ref: '#/definitions/admin.AuditFileLogIds'
       produces:
       - application/json
       responses:
@@ -1315,10 +1678,95 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 上传文件到本地
+      summary: 文件日志批量删除
       tags:
-      - 文件
-  /admin/login:
+      - 文件日志
+  /audits/files/delete:
+    post:
+      consumes:
+      - application/json
+      description: 文件日志删除
+      parameters:
+      - description: 文件日志信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AuditFile'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 文件日志删除
+      tags:
+      - 文件日志
+  /auth/captcha:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: 获取登录验证码
+      tags:
+      - 登录
+  /auth/change-password:
+    post:
+      consumes:
+      - application/json
+      description: 修改当前用户密码
+      parameters:
+      - description: 用户信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.ChangeCurPasswordForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 修改当前用户密码
+      tags:
+      - 用户
+  /auth/email-code:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 发送邮箱验证码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.EmailCodeForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: 发送邮箱验证码
+      tags:
+      - 登录
+  /auth/login:
     post:
       consumes:
       - application/json
@@ -1346,25 +1794,26 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/response.Response'
-      security:
-      - token: []
       summary: 登录
       tags:
       - 登录
-  /admin/login-options:
+  /auth/login-options:
     get:
       consumes:
       - application/json
       description: 登录选项
+      parameters:
+      - description: 控制台来源
+        in: query
+        name: origin
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            items:
-              type: string
-            type: array
+            $ref: '#/definitions/response.Response'
         "500":
           description: Internal Server Error
           schema:
@@ -1372,134 +1821,7 @@ paths:
       summary: 登录选项
       tags:
       - 登录
-  /admin/login_log/batchDelete:
-    post:
-      consumes:
-      - application/json
-      description: 登录日志批量删除
-      parameters:
-      - description: 登录日志
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.LoginLogIds'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志批量删除
-      tags:
-      - 登录日志
-  /admin/login_log/delete:
-    post:
-      consumes:
-      - application/json
-      description: 登录日志删除
-      parameters:
-      - description: 登录日志信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.LoginLog'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志删除
-      tags:
-      - 登录日志
-  /admin/login_log/detail/{id}:
-    get:
-      consumes:
-      - application/json
-      description: 登录日志详情
-      parameters:
-      - description: ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.LoginLog'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志详情
-      tags:
-      - 登录日志
-  /admin/login_log/list:
-    get:
-      consumes:
-      - application/json
-      description: 登录日志列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      - description: 用户ID
-        in: query
-        name: user_id
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.LoginLogList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志列表
-      tags:
-      - 登录日志
-  /admin/logout:
+  /auth/logout:
     post:
       consumes:
       - application/json
@@ -1515,740 +1837,58 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/response.Response'
+      security:
+      - token: []
       summary: 登出
       tags:
       - 登录
-  /admin/my/address_book/create:
+  /auth/oauth/bind:
     post:
       consumes:
       - application/json
-      description: 创建地址簿
       parameters:
-      - description: 地址簿信息
+      - description: 发起第三方账号绑定
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.AddressBookForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBook'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 创建地址簿
-      tags:
-      - 我的地址簿
-  /admin/my/address_book/delete:
-    post:
-      consumes:
-      - application/json
-      description: 地址簿删除
-      parameters:
-      - description: 地址簿信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.AddressBookForm'
-      produces:
-      - application/json
+          $ref: '#/definitions/admin.BindOauthForm'
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 地址簿删除
-      tags:
-      - 我的地址簿
-  /admin/my/address_book/list:
-    get:
-      consumes:
-      - application/json
-      description: 地址簿列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      - description: 用户id
-        in: query
-        name: user_id
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBookList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿列表
-      tags:
-      - 我的地址簿
-  /admin/my/address_book/update:
-    post:
-      consumes:
-      - application/json
-      description: 仅更新提交的地址簿字段。
-      parameters:
-      - description: 地址簿信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.PersonalAddressBookUpdateForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBook'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿编辑
-      tags:
-      - 我的地址簿
-  /admin/my/address_book_collection/create:
-    post:
-      consumes:
-      - application/json
-      description: 创建地址簿名称
-      parameters:
-      - description: 地址簿名称信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.AddressBookCollection'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBookCollection'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 创建地址簿名称
-      tags:
-      - 我的地址簿名称
-  /admin/my/address_book_collection/delete:
-    post:
-      consumes:
-      - application/json
-      description: 地址簿名称删除
-      parameters:
-      - description: 地址簿名称信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.AddressBookCollection'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿名称删除
-      tags:
-      - 我的地址簿名称
-  /admin/my/address_book_collection/list:
-    get:
-      consumes:
-      - application/json
-      description: 地址簿名称列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBookCollectionList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿名称列表
-      tags:
-      - 我的地址簿名称
-  /admin/my/address_book_collection/update:
-    post:
-      consumes:
-      - application/json
-      description: 地址簿名称编辑
-      parameters:
-      - description: 地址簿名称信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.AddressBookCollection'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.AddressBookCollection'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 地址簿名称编辑
-      tags:
-      - 我的地址簿名称
-  /admin/my/login_log/batchDelete:
-    post:
-      consumes:
-      - application/json
-      description: 登录日志批量删除
-      parameters:
-      - description: 登录日志
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.LoginLogIds'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志批量删除
-      tags:
-      - 我的登录日志
-  /admin/my/login_log/delete:
-    post:
-      consumes:
-      - application/json
-      description: 登录日志删除
-      parameters:
-      - description: 登录日志信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.LoginLog'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志删除
-      tags:
-      - 我的登录日志
-  /admin/my/login_log/list:
-    get:
-      consumes:
-      - application/json
-      description: 登录日志列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      - description: 用户ID
-        in: query
-        name: user_id
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.LoginLogList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录日志列表
-      tags:
-      - 我的登录日志
-  /admin/my/peer/batchUpdateTags:
-    post:
-      consumes:
-      - application/json
-      description: 批量更新当前账号设备的标签
-      parameters:
-      - description: 设备标签
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.BatchUpdateTagsForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 批量更新设备标签
-      tags:
-      - 我的设备
-  /admin/my/peer/list:
-    get:
-      consumes:
-      - application/json
-      description: 设备列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      - description: 时间
-        in: query
-        name: time_ago
-        type: integer
-      - description: ID
-        in: query
-        name: id
-        type: string
-      - description: 主机名
-        in: query
-        name: hostname
-        type: string
-      - description: uuids 用逗号分隔
-        in: query
-        name: uuids
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.PeerList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 设备列表
-      tags:
-      - 我的设备
-  /admin/my/share_record/batchDelete:
-    post:
-      consumes:
-      - application/json
-      description: 批量删除我的分享记录
-      parameters:
-      - description: id
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.PeerShareRecordBatchDeleteForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 批量删除我的分享记录
-      tags:
-      - 我的
-  /admin/my/share_record/delete:
-    post:
-      consumes:
-      - application/json
-      description: 分享记录删除
-      parameters:
-      - description: 分享记录信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.ShareRecordForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 分享记录删除
-      tags:
-      - 我的分享记录
-  /admin/my/share_record/list:
-    get:
-      consumes:
-      - application/json
-      description: 分享记录列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 分享记录列表
-      tags:
-      - 我的分享记录
-  /admin/my/tag/create:
-    post:
-      consumes:
-      - application/json
-      description: 创建标签
-      parameters:
-      - description: 标签信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.TagForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.Tag'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 创建标签
-      tags:
-      - 我的标签
-  /admin/my/tag/delete:
-    post:
-      consumes:
-      - application/json
-      description: 标签删除
-      parameters:
-      - description: 标签信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.TagForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 标签删除
-      tags:
-      - 标签
-  /admin/my/tag/list:
-    get:
-      consumes:
-      - application/json
-      description: 标签列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      - description: 是否是我的
-        in: query
-        name: is_my
-        type: integer
-      - description: 用户id
-        in: query
-        name: user_id
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.TagList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 标签列表
-      tags:
-      - 我的标签
-  /admin/my/tag/update:
-    post:
-      consumes:
-      - application/json
-      description: 标签编辑
-      parameters:
-      - description: 标签信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.TagForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.Tag'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 标签编辑
-      tags:
-      - 我的标签
-  /admin/oauth/create:
-    post:
-      consumes:
-      - application/json
-      description: 创建Oauth
-      parameters:
-      - description: Oauth信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.OauthForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.Oauth'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 创建Oauth
+      summary: 发起第三方账号绑定
       tags:
       - Oauth
-  /admin/oauth/delete:
+  /auth/oauth/bind-confirm:
     post:
       consumes:
       - application/json
-      description: Oauth删除
       parameters:
-      - description: Oauth信息
+      - description: 确认第三方账号绑定
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.OauthForm'
-      produces:
-      - application/json
+          $ref: '#/definitions/admin.OauthConfirmForm'
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: Oauth删除
+      summary: 确认第三方账号绑定
       tags:
       - Oauth
-  /admin/oauth/detail/{id}:
+  /auth/oauth/bindings:
     get:
       consumes:
       - application/json
-      description: Oauth详情
-      parameters:
-      - description: ID
-        in: path
-        name: id
-        required: true
-        type: integer
+      description: 我的授权
       produces:
       - application/json
       responses:
@@ -2259,7 +1899,9 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  $ref: '#/definitions/model.Oauth'
+                  items:
+                    $ref: '#/definitions/admin.UserOauthItem'
+                  type: array
               type: object
         "500":
           description: Internal Server Error
@@ -2267,10 +1909,71 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: Oauth详情
+      summary: 我的授权
+      tags:
+      - 用户
+  /auth/oauth/confirm:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 确认授权登录
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.OauthConfirmForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 确认授权登录
       tags:
       - Oauth
-  /admin/oauth/list:
+  /auth/oauth/info:
+    get:
+      parameters:
+      - description: 授权码
+        in: query
+        name: code
+        required: true
+        type: string
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 查询授权请求
+      tags:
+      - Oauth
+  /auth/oauth/login:
+    post:
+      consumes:
+      - application/json
+      description: OidcAuth
+      parameters:
+      - description: 授权请求和回跳地址
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/api.OidcAuthRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: OidcAuth
+      tags:
+      - Oauth
+  /auth/oauth/providers:
     get:
       consumes:
       - application/json
@@ -2305,7 +2008,99 @@ paths:
       summary: Oauth列表
       tags:
       - Oauth
-  /admin/oauth/update:
+    post:
+      consumes:
+      - application/json
+      description: 创建Oauth
+      parameters:
+      - description: Oauth信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.OauthForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Oauth'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建Oauth
+      tags:
+      - Oauth
+  /auth/oauth/providers/{id}:
+    get:
+      consumes:
+      - application/json
+      description: Oauth详情
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Oauth'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: Oauth详情
+      tags:
+      - Oauth
+  /auth/oauth/providers/delete:
+    post:
+      consumes:
+      - application/json
+      description: Oauth删除
+      parameters:
+      - description: Oauth信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.OauthForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: Oauth删除
+      tags:
+      - Oauth
+  /auth/oauth/providers/update:
     post:
       consumes:
       - application/json
@@ -2338,18 +2133,7 @@ paths:
       summary: Oauth编辑
       tags:
       - Oauth
-  /admin/oidc/auth:
-    post:
-      consumes:
-      - application/json
-      description: OidcAuth
-      produces:
-      - application/json
-      responses: {}
-      summary: OidcAuth
-      tags:
-      - Oauth
-  /admin/oidc/auth-query:
+  /auth/oauth/query:
     post:
       consumes:
       - application/json
@@ -2380,95 +2164,368 @@ paths:
       summary: OidcAuthQuery
       tags:
       - Oauth
-  /admin/peer/batchDelete:
+  /auth/oauth/unbind:
     post:
       consumes:
       - application/json
-      description: 批量设备删除
       parameters:
-      - description: 设备id
+      - description: 解绑第三方账号
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.PeerBatchDeleteForm'
-      produces:
-      - application/json
+          $ref: '#/definitions/admin.UnBindOauthForm'
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 批量设备删除
+      summary: 解绑第三方账号
       tags:
-      - 设备
-  /admin/peer/delete:
+      - Oauth
+  /auth/register:
     post:
       consumes:
       - application/json
-      description: 设备删除
       parameters:
-      - description: 设备信息
+      - description: 注册账号
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.PeerForm'
-      produces:
-      - application/json
+          $ref: '#/definitions/admin.RegisterForm'
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
+      summary: 注册账号
+      tags:
+      - 登录
+  /auth/reset-password:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 通过邮箱验证码重置密码
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.ResetPasswordForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      summary: 通过邮箱验证码重置密码
+      tags:
+      - 登录
+  /commands:
+    get:
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      responses:
+        "200":
+          description: OK
           schema:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 设备删除
+      summary: 获取系统和自定义命令
       tags:
-      - 设备
-  /admin/peer/detail/{id}:
+      - 服务命令
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 创建自定义命令
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ServerCmd'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建自定义命令
+      tags:
+      - 服务命令
+  /commands/delete:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 删除自定义命令
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ServerCmd'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 删除自定义命令
+      tags:
+      - 服务命令
+  /commands/send:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 发送服务命令
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.CapylinkCmd'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 发送服务命令
+      tags:
+      - 服务命令
+  /commands/status:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 查询服务状态
+      tags:
+      - 服务命令
+  /commands/update:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 修改自定义命令
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.ServerCmd'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 修改自定义命令
+      tags:
+      - 服务命令
+  /config/app:
     get:
       consumes:
       - application/json
-      description: 设备详情
-      parameters:
-      - description: ID
-        in: path
-        name: id
-        required: true
-        type: integer
+      description: APP服务配置
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.Peer'
-              type: object
+            $ref: '#/definitions/response.Response'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 设备详情
+      summary: APP服务配置
       tags:
-      - 设备
-  /admin/peer/list:
+      - ADMIN
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 注册开关 register，布尔值
+        in: body
+        name: body
+        required: true
+        schema:
+          type: object
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 更新注册开关
+      tags:
+      - ADMIN
+  /config/ldap:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 获取 LDAP 配置
+      tags:
+      - ADMIN
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 保存 LDAP 配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.ldapConfigForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 保存 LDAP 配置
+      tags:
+      - ADMIN
+  /config/llm:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 获取大模型配置
+      tags:
+      - ADMIN
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 保存大模型配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.LLMConfigInput'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 保存大模型配置
+      tags:
+      - ADMIN
+  /config/llm/delete:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 删除大模型配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.LLMConfigInput'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 删除大模型配置
+      tags:
+      - ADMIN
+  /config/llm/discover:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 查询服务商提供的模型
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.LLMConfigInput'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 查询服务商提供的模型
+      tags:
+      - ADMIN
+  /config/llm/test:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 测试大模型连接
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.LLMConfigInput'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 测试大模型连接
+      tags:
+      - ADMIN
+  /config/server:
+    get:
+      consumes:
+      - application/json
+      description: 返回原始 id_server、浏览器信令入口 ws_host 及公钥和中继配置；ws_host 来自运行时配置，为空时浏览器沿用
+        id_server。
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 卡皮远控服务配置
+      tags:
+      - ADMIN
+  /devices:
     get:
       consumes:
       - application/json
@@ -2523,7 +2580,116 @@ paths:
       summary: 设备列表
       tags:
       - 设备
-  /admin/peer/update:
+  /devices/{id}:
+    get:
+      consumes:
+      - application/json
+      description: 设备详情
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Peer'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 设备详情
+      tags:
+      - 设备
+  /devices/batch-delete:
+    post:
+      consumes:
+      - application/json
+      description: 批量设备删除
+      parameters:
+      - description: 设备id
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.PeerBatchDeleteForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 批量设备删除
+      tags:
+      - 设备
+  /devices/delete:
+    post:
+      consumes:
+      - application/json
+      description: 设备删除
+      parameters:
+      - description: 设备信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.PeerForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 设备删除
+      tags:
+      - 设备
+  /devices/simple-data:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 查询设备简要信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.SimpleDataQuery'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 查询设备简要信息
+      tags:
+      - 设备
+  /devices/update:
     post:
       consumes:
       - application/json
@@ -2556,11 +2722,740 @@ paths:
       summary: 设备编辑
       tags:
       - 设备
-  /admin/share_record/batchDelete:
+  /login-logs:
+    get:
+      consumes:
+      - application/json
+      description: 登录日志列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      - description: 用户ID
+        in: query
+        name: user_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.LoginLogList'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录日志列表
+      tags:
+      - 登录日志
+  /login-logs/batch-delete:
     post:
       consumes:
       - application/json
-      description: 批量分享记录
+      description: 登录日志批量删除
+      parameters:
+      - description: 登录日志
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.LoginLogIds'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录日志批量删除
+      tags:
+      - 登录日志
+  /login-logs/delete:
+    post:
+      consumes:
+      - application/json
+      description: 登录日志删除
+      parameters:
+      - description: 登录日志信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginLog'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录日志删除
+      tags:
+      - 登录日志
+  /me/address-books:
+    get:
+      consumes:
+      - application/json
+      description: 地址簿列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      - description: 用户id
+        in: query
+        name: user_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBookList'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿列表
+      tags:
+      - 我的地址簿
+    post:
+      consumes:
+      - application/json
+      description: 创建地址簿
+      parameters:
+      - description: 地址簿信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AddressBookForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBook'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建地址簿
+      tags:
+      - 我的地址簿
+  /me/address-books/batch-create-from-devices:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 从我的设备批量添加地址簿记录
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.BatchCreateFromPeersForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 从我的设备批量添加地址簿记录
+      tags:
+      - 我的地址簿
+  /me/address-books/batch-update-tags:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 批量更新地址簿标签
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.BatchUpdateTagsForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 批量更新地址簿标签
+      tags:
+      - 我的地址簿
+  /me/address-books/collections:
+    get:
+      consumes:
+      - application/json
+      description: 地址簿名称列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBookCollectionList'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿名称列表
+      tags:
+      - 我的地址簿名称
+    post:
+      consumes:
+      - application/json
+      description: 创建地址簿名称
+      parameters:
+      - description: 地址簿名称信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AddressBookCollection'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBookCollection'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建地址簿名称
+      tags:
+      - 我的地址簿名称
+  /me/address-books/collections/delete:
+    post:
+      consumes:
+      - application/json
+      description: 地址簿名称删除
+      parameters:
+      - description: 地址簿名称信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AddressBookCollection'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿名称删除
+      tags:
+      - 我的地址簿名称
+  /me/address-books/collections/update:
+    post:
+      consumes:
+      - application/json
+      description: 地址簿名称编辑
+      parameters:
+      - description: 地址簿名称信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.AddressBookCollection'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBookCollection'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿名称编辑
+      tags:
+      - 我的地址簿名称
+  /me/address-books/delete:
+    post:
+      consumes:
+      - application/json
+      description: 地址簿删除
+      parameters:
+      - description: 地址簿信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.AddressBookForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿删除
+      tags:
+      - 我的地址簿
+  /me/address-books/update:
+    post:
+      consumes:
+      - application/json
+      description: 仅更新提交的地址簿字段。
+      parameters:
+      - description: 地址簿信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.PersonalAddressBookUpdateForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.AddressBook'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 地址簿编辑
+      tags:
+      - 我的地址簿
+  /me/agent/turn:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 执行一轮智能体对话
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.LLMAgentInput'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 执行一轮智能体对话
+      tags:
+      - 大模型
+  /me/devices:
+    get:
+      consumes:
+      - application/json
+      description: 设备列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      - description: 时间
+        in: query
+        name: time_ago
+        type: integer
+      - description: ID
+        in: query
+        name: id
+        type: string
+      - description: 主机名
+        in: query
+        name: hostname
+        type: string
+      - description: uuids 用逗号分隔
+        in: query
+        name: uuids
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.PeerList'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 设备列表
+      tags:
+      - 我的设备
+  /me/devices/batch-update-tags:
+    post:
+      consumes:
+      - application/json
+      description: 批量更新当前账号设备的标签
+      parameters:
+      - description: 设备标签
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.BatchUpdateTagsForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 批量更新设备标签
+      tags:
+      - 我的设备
+  /me/devices/device-credential:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 设备身份和认证挑战
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.DeviceCredentialForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: string
+              type: object
+      security:
+      - token: []
+      summary: 解析设备免密凭据
+      tags:
+      - 我的设备
+  /me/devices/share:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 创建网页远控分享
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.ShareByWebClientForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建网页远控分享
+      tags:
+      - 我的设备
+  /me/devices/update:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 设备记录和别名，空字符串清空别名
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.PeerForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 更新设备别名
+      tags:
+      - 我的设备
+  /me/llm/chat:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 流式对话
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/service.LLMChatInput'
+      produces:
+      - text/event-stream
+      responses:
+        "200":
+          description: 对话事件流
+          schema:
+            type: string
+      security:
+      - token: []
+      summary: 流式对话
+      tags:
+      - 大模型
+  /me/llm/models:
+    get:
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 获取可用模型
+      tags:
+      - 大模型
+  /me/login-logs:
+    get:
+      consumes:
+      - application/json
+      description: 登录日志列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      - description: 用户ID
+        in: query
+        name: user_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.LoginLogList'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录日志列表
+      tags:
+      - 我的登录日志
+  /me/login-logs/batch-delete:
+    post:
+      consumes:
+      - application/json
+      description: 登录日志批量删除
+      parameters:
+      - description: 登录日志
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.LoginLogIds'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录日志批量删除
+      tags:
+      - 我的登录日志
+  /me/login-logs/delete:
+    post:
+      consumes:
+      - application/json
+      description: 登录日志删除
+      parameters:
+      - description: 登录日志信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.LoginLog'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录日志删除
+      tags:
+      - 我的登录日志
+  /me/shares:
+    get:
+      consumes:
+      - application/json
+      description: 分享记录列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 分享记录列表
+      tags:
+      - 我的分享记录
+  /me/shares/batch-delete:
+    post:
+      consumes:
+      - application/json
+      description: 批量删除我的分享记录
       parameters:
       - description: id
         in: body
@@ -2581,10 +3476,10 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 批量分享记录
+      summary: 批量删除我的分享记录
       tags:
-      - 分享记录
-  /admin/share_record/delete:
+      - 我的
+  /me/shares/delete:
     post:
       consumes:
       - application/json
@@ -2611,8 +3506,144 @@ paths:
       - token: []
       summary: 分享记录删除
       tags:
-      - 分享记录
-  /admin/share_record/list:
+      - 我的分享记录
+  /me/tags:
+    get:
+      consumes:
+      - application/json
+      description: 标签列表
+      parameters:
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      - description: 是否是我的
+        in: query
+        name: is_my
+        type: integer
+      - description: 用户id
+        in: query
+        name: user_id
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TagList'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 标签列表
+      tags:
+      - 我的标签
+    post:
+      consumes:
+      - application/json
+      description: 创建标签
+      parameters:
+      - description: 标签信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TagForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Tag'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建标签
+      tags:
+      - 我的标签
+  /me/tags/delete:
+    post:
+      consumes:
+      - application/json
+      description: 标签删除
+      parameters:
+      - description: 标签信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TagForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 标签删除
+      tags:
+      - 标签
+  /me/tags/update:
+    post:
+      consumes:
+      - application/json
+      description: 标签编辑
+      parameters:
+      - description: 标签信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TagForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Tag'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 标签编辑
+      tags:
+      - 我的标签
+  /shares:
     get:
       consumes:
       - application/json
@@ -2646,51 +3677,46 @@ paths:
       summary: 分享记录列表
       tags:
       - 分享记录
-  /admin/tag/create:
+  /shares/batch-delete:
     post:
       consumes:
       - application/json
-      description: 创建标签
+      description: 批量分享记录
       parameters:
-      - description: 标签信息
+      - description: id
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.TagForm'
+          $ref: '#/definitions/admin.PeerShareRecordBatchDeleteForm'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.Tag'
-              type: object
+            $ref: '#/definitions/response.Response'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 创建标签
+      summary: 批量分享记录
       tags:
-      - 标签
-  /admin/tag/delete:
+      - 分享记录
+  /shares/delete:
     post:
       consumes:
       - application/json
-      description: 标签删除
+      description: 分享记录删除
       parameters:
-      - description: 标签信息
+      - description: 分享记录信息
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/admin.TagForm'
+          $ref: '#/definitions/admin.ShareRecordForm'
       produces:
       - application/json
       responses:
@@ -2704,42 +3730,10 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 标签删除
+      summary: 分享记录删除
       tags:
-      - 标签
-  /admin/tag/detail/{id}:
-    get:
-      consumes:
-      - application/json
-      description: 标签详情
-      parameters:
-      - description: ID
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.Tag'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 标签详情
-      tags:
-      - 标签
-  /admin/tag/list:
+      - 分享记录
+  /tags:
     get:
       consumes:
       - application/json
@@ -2782,7 +3776,99 @@ paths:
       summary: 标签列表
       tags:
       - 标签
-  /admin/tag/update:
+    post:
+      consumes:
+      - application/json
+      description: 创建标签
+      parameters:
+      - description: 标签信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TagForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Tag'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 创建标签
+      tags:
+      - 标签
+  /tags/{id}:
+    get:
+      consumes:
+      - application/json
+      description: 标签详情
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.Tag'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 标签详情
+      tags:
+      - 标签
+  /tags/delete:
+    post:
+      consumes:
+      - application/json
+      description: 标签删除
+      parameters:
+      - description: 标签信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.TagForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 标签删除
+      tags:
+      - 标签
+  /tags/update:
     post:
       consumes:
       - application/json
@@ -2815,159 +3901,23 @@ paths:
       summary: 标签编辑
       tags:
       - 标签
-  /admin/user/avatar:
-    post:
-      consumes:
-      - multipart/form-data
-      description: 接受 2 MB 以内且尺寸不超过 4096 × 4096 的 PNG、JPEG、GIF，保存为本地 PNG。
-      parameters:
-      - description: 头像图片
-        in: formData
-        name: avatar
-        required: true
-        type: file
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/admin.LoginPayload'
-              type: object
-      security:
-      - token: []
-      summary: 上传头像
-      tags:
-      - 个人资料
-  /admin/user/changeCurPwd:
-    post:
-      consumes:
-      - application/json
-      description: 修改当前用户密码
-      parameters:
-      - description: 用户信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.ChangeCurPasswordForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 修改当前用户密码
-      tags:
-      - 用户
-  /admin/user/create:
-    post:
-      consumes:
-      - application/json
-      description: 创建管理员
-      parameters:
-      - description: 管理员信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.UserForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.User'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 创建管理员
-      tags:
-      - 用户
-  /admin/user/current:
+  /user-tokens:
     get:
       consumes:
       - application/json
-      description: 当前用户
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/admin.LoginPayload'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 当前用户
-      tags:
-      - 用户
-  /admin/user/delete:
-    post:
-      consumes:
-      - application/json
-      description: 管理员编删除
+      description: 登录凭证列表
       parameters:
-      - description: 用户信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.UserForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 管理员删除
-      tags:
-      - 用户
-  /admin/user/detail/{id}:
-    get:
-      consumes:
-      - application/json
-      description: 管理员详情
-      parameters:
-      - description: ID
-        in: path
-        name: id
-        required: true
+      - description: 页码
+        in: query
+        name: page
+        type: integer
+      - description: 页大小
+        in: query
+        name: page_size
+        type: integer
+      - description: 用户ID
+        in: query
+        name: user_id
         type: integer
       produces:
       - application/json
@@ -2979,7 +3929,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  $ref: '#/definitions/model.User'
+                  $ref: '#/definitions/model.UserTokenList'
               type: object
         "500":
           description: Internal Server Error
@@ -2987,10 +3937,66 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 管理员详情
+      summary: 登录凭证列表
       tags:
-      - 用户
-  /admin/user/list:
+      - 登录凭证
+  /user-tokens/batch-delete:
+    post:
+      consumes:
+      - application/json
+      description: 登录凭证批量删除
+      parameters:
+      - description: 登录凭证信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UserTokenBatchDeleteForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录凭证批量删除
+      tags:
+      - 登录凭证
+  /user-tokens/delete:
+    post:
+      consumes:
+      - application/json
+      description: 登录凭证删除
+      parameters:
+      - description: 登录凭证信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/model.UserToken'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 登录凭证删除
+      tags:
+      - 登录凭证
+  /users:
     get:
       consumes:
       - application/json
@@ -3033,11 +4039,17 @@ paths:
       summary: 管理员列表
       tags:
       - 用户
-  /admin/user/myOauth:
-    get:
+    post:
       consumes:
       - application/json
-      description: 我的授权
+      description: 创建管理员
+      parameters:
+      - description: 管理员信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UserForm'
       produces:
       - application/json
       responses:
@@ -3048,9 +4060,7 @@ paths:
             - $ref: '#/definitions/response.Response'
             - properties:
                 data:
-                  items:
-                    $ref: '#/definitions/admin.UserOauthItem'
-                  type: array
+                  $ref: '#/definitions/model.User'
               type: object
         "500":
           description: Internal Server Error
@@ -3058,10 +4068,144 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - token: []
-      summary: 我的授权
+      summary: 创建管理员
       tags:
       - 用户
-  /admin/user/profile:
+  /users/{id}:
+    get:
+      consumes:
+      - application/json
+      description: 管理员详情
+      parameters:
+      - description: ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.User'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 管理员详情
+      tags:
+      - 用户
+  /users/adjust-points:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 调整账号积分
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UserPointsForm'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 调整账号积分
+      tags:
+      - 用户
+  /users/change-password:
+    post:
+      consumes:
+      - application/json
+      description: 修改密码
+      parameters:
+      - description: 用户信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UserPasswordForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 修改密码
+      tags:
+      - 用户
+  /users/delete:
+    post:
+      consumes:
+      - application/json
+      description: 管理员编删除
+      parameters:
+      - description: 用户信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.UserForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 管理员删除
+      tags:
+      - 用户
+  /users/me:
+    get:
+      consumes:
+      - application/json
+      description: 当前用户
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/admin.LoginPayload'
+              type: object
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - token: []
+      summary: 当前用户
+      tags:
+      - 用户
     put:
       consumes:
       - application/json
@@ -3089,7 +4233,35 @@ paths:
       summary: 修改当前账号昵称
       tags:
       - 个人资料
-  /admin/user/update:
+  /users/me/avatar:
+    post:
+      consumes:
+      - multipart/form-data
+      description: 接受 2 MB 以内且尺寸不超过 4096 × 4096 的 PNG、JPEG、GIF，保存为本地 PNG。
+      parameters:
+      - description: 头像图片
+        in: formData
+        name: avatar
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/admin.LoginPayload'
+              type: object
+      security:
+      - token: []
+      summary: 上传头像
+      tags:
+      - 个人资料
+  /users/update:
     post:
       consumes:
       - application/json
@@ -3122,35 +4294,7 @@ paths:
       summary: 管理员编辑
       tags:
       - 用户
-  /admin/user/updatePassword:
-    post:
-      consumes:
-      - application/json
-      description: 修改密码
-      parameters:
-      - description: 用户信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.UserPasswordForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 修改密码
-      tags:
-      - 用户
-  /admin/user/updateStatus:
+  /users/update-status:
     post:
       consumes:
       - application/json
@@ -3173,128 +4317,7 @@ paths:
       summary: 启用或停用用户
       tags:
       - 用户
-  /admin/user_token/batchDelete:
-    post:
-      consumes:
-      - application/json
-      description: 登录凭证批量删除
-      parameters:
-      - description: 登录凭证信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/admin.UserTokenBatchDeleteForm'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录凭证批量删除
-      tags:
-      - 登录凭证
-  /admin/user_token/delete:
-    post:
-      consumes:
-      - application/json
-      description: 登录凭证删除
-      parameters:
-      - description: 登录凭证信息
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/model.UserToken'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录凭证删除
-      tags:
-      - 登录凭证
-  /admin/user_token/list:
-    get:
-      consumes:
-      - application/json
-      description: 登录凭证列表
-      parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 页大小
-        in: query
-        name: page_size
-        type: integer
-      - description: 用户ID
-        in: query
-        name: user_id
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            allOf:
-            - $ref: '#/definitions/response.Response'
-            - properties:
-                data:
-                  $ref: '#/definitions/model.UserTokenList'
-              type: object
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - token: []
-      summary: 登录凭证列表
-      tags:
-      - 登录凭证
-  /avatar/{name}:
-    get:
-      parameters:
-      - description: 头像文件名
-        in: path
-        name: name
-        required: true
-        type: string
-      produces:
-      - image/png
-      responses:
-        "200":
-          description: PNG 头像
-          schema:
-            type: file
-        "404":
-          description: 头像不存在
-          schema:
-            type: string
-      summary: 获取头像图片
-      tags:
-      - 个人资料
 securityDefinitions:
-  BearerAuth:
-    in: header
-    name: Authorization
-    type: apiKey
   token:
     in: header
     name: api-token

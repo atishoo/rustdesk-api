@@ -1,6 +1,6 @@
 services:
   capylink-api:
-    image: ghcr.io/atishoo/capylink-api:ultrapro
+    image: ${CAPYLINK_API_IMAGE:-ghcr.io/atishoo/capylink-api:ultrapro}
     container_name: capylink-api
     environment:
       TZ: ${TZ:-Asia/Shanghai}
@@ -11,11 +11,31 @@ services:
       CAPYLINK_API_CAPYLINK_KEY: ${CAPYLINK_API_CAPYLINK_KEY:?set the ID Server public key in CAPYLINK_API_CAPYLINK_KEY}
       CAPYLINK_API_CAPYLINK_WS_HOST: ${CAPYLINK_WS_HOST:-}
       CAPYLINK_API_CAPYLINK_DEVICE_CREDENTIAL_KEY: ${CAPYLINK_API_CAPYLINK_DEVICE_CREDENTIAL_KEY:-}
+      CAPYLINK_API_APP_WEB_SSO: ${CAPYLINK_API_APP_WEB_SSO:-false}
+      CAPYLINK_API_APP_SHOW_SWAGGER: ${CAPYLINK_API_APP_SHOW_SWAGGER:-0}
+      CAPYLINK_API_APP_ADMIN_URL: ${CAPYLINK_ADMIN_URL:-}
       CAPYLINK_API_APP_ADMIN_ORIGINS: ${CAPYLINK_ADMIN_ORIGINS:-}
       CAPYLINK_API_JWT_KEY: ${CAPYLINK_API_JWT_KEY:-}
-    ports:
-      - "21114:21114"
+      CAPYLINK_API_GIN_TRUST_PROXY: &web_ip ${CAPYLINK_NETWORK_PREFIX:-172.30.211}.10
     volumes:
       - ./data/api:/app/data
       - ./data/api-runtime:/app/runtime
     restart: unless-stopped
+
+  capylink-web:
+    image: ${CAPYLINK_WEB_IMAGE:-ghcr.io/atishoo/capylink-web:ultrapro}
+    environment:
+      CAPYLINK_API_UPSTREAM: ${CAPYLINK_API_UPSTREAM:-capylink-api:21114}
+      CAPYLINK_TRUSTED_PROXY: ${CAPYLINK_TRUSTED_PROXY:-127.0.0.1}
+    ports:
+      - "21114:80"
+    networks:
+      default:
+        ipv4_address: *web_ip
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CAPYLINK_NETWORK_PREFIX:-172.30.211}.0/24

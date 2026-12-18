@@ -13,20 +13,6 @@ import (
 	"golang.org/x/net/idna"
 )
 
-func AdminOriginAllowed(c *gin.Context, origin string) bool {
-	scheme := "http"
-	if c.Request.TLS != nil {
-		scheme = "https"
-	}
-	if forwarded := c.GetHeader("X-Forwarded-Proto"); (forwarded == "http" || forwarded == "https") && isTrustedProxy(c.Request.RemoteAddr) {
-		scheme = forwarded
-	}
-	if normalized := normalizeOrigin(origin); normalized != "" && normalized == normalizeOrigin(scheme+"://"+c.Request.Host) {
-		return true
-	}
-	return AdminRedirectOriginAllowed(origin)
-}
-
 func isTrustedProxy(remoteAddr string) bool {
 	host, _, err := net.SplitHostPort(remoteAddr)
 	if err != nil {
@@ -90,9 +76,10 @@ func AdminRedirectOriginAllowed(origin string) bool {
 	if origin == "" {
 		return false
 	}
-	apiURL, err := url.Parse(global.Config.Capylink.ApiServer)
-	if err == nil && origin == urlOrigin(apiURL) {
-		return true
+	for _, address := range []string{global.Config.Capylink.ApiServer, global.Config.App.AdminURL} {
+		if u, err := url.Parse(address); err == nil && origin == urlOrigin(u) {
+			return true
+		}
 	}
 	for _, allowed := range strings.Split(global.Config.App.AdminOrigins, ",") {
 		if origin == normalizeOrigin(strings.TrimSpace(allowed)) {
@@ -107,28 +94,27 @@ func AdminRedirectAllowed(redirect, origin string) bool {
 	return err == nil && !strings.ContainsAny(redirect, "?#") && urlOrigin(target) == normalizeOrigin(origin) && AdminRedirectOriginAllowed(origin)
 }
 
-// AdminCors 在登录限制器之前处理管理端和 Computer Use 浏览器请求，包括预检。
-func AdminCors() gin.HandlerFunc {
+// APICors 允许任意 HTTP(S) 站点访问 API。登录回跳单独校验可信来源。
+func APICors() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
-		adminPath := path == "/api/admin" || strings.HasPrefix(path, "/api/admin/")
-		computerUsePath := path == "/api/computer-use" || strings.HasPrefix(path, "/api/computer-use/")
-		if !adminPath && !computerUsePath {
+		if strings.HasPrefix(path, "/webclient/") {
+			// The static console imports the remote module, workers and WASM from the API.
+			c.Header("Access-Control-Allow-Origin", "*")
 			c.Next()
 			return
 		}
-		origin := c.GetHeader("Origin")
 		c.Header("Vary", "Origin")
-		if origin != "" {
-			if !AdminOriginAllowed(c, origin) {
+		if origin := c.GetHeader("Origin"); origin != "" {
+			if normalizeOrigin(origin) == "" {
 				c.AbortWithStatus(http.StatusForbidden)
 				return
 			}
 			c.Header("Access-Control-Allow-Origin", origin)
 		}
-		c.Header("Access-Control-Allow-Headers", "api-token,content-type,authorization ")
-		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
-		if c.Request.Method == "OPTIONS" {
+		if c.Request.Method == http.MethodOptions {
+			c.Header("Access-Control-Allow-Headers", "api-token, Content-Type, Authorization, X-Computer-Use-Time, X-Computer-Use-Signature")
+			c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 			c.AbortWithStatus(http.StatusNoContent)
 			return
 		}

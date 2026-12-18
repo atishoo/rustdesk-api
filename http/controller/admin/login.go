@@ -29,8 +29,7 @@ type Login struct {
 // @Param body body admin.Login true "登录信息"
 // @Success 200 {object} response.Response{data=adResp.LoginPayload}
 // @Failure 500 {object} response.Response
-// @Router /admin/login [post]
-// @Security token
+// @Router /auth/login [post]
 func (ct *Login) Login(c *gin.Context) {
 	// 检查登录限制
 	loginLimiter := global.LoginLimiter
@@ -101,6 +100,11 @@ func (ct *Login) Login(c *gin.Context) {
 	loginLimiter.RemoveAttempts(clientIp)
 	responseLoginSuccess(c, u, ut.Token)
 }
+
+// @Tags 登录
+// @Summary 获取登录验证码
+// @Success 200 {object} response.Response
+// @Router /auth/captcha [get]
 func (ct *Login) Captcha(c *gin.Context) {
 	loginLimiter := global.LoginLimiter
 	clientIp := c.ClientIP()
@@ -139,7 +143,8 @@ func (ct *Login) Captcha(c *gin.Context) {
 // @Produce  json
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/logout [post]
+// @Router /auth/logout [post]
+// @Security token
 func (ct *Login) Logout(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
 	token, ok := c.Get("token")
@@ -158,9 +163,10 @@ func (ct *Login) Logout(c *gin.Context) {
 // @Description 登录选项
 // @Accept  json
 // @Produce  json
-// @Success 200 {object} []string
+// @Param origin query string false "控制台来源"
+// @Success 200 {object} response.Response
 // @Failure 500 {object} response.ErrorResponse
-// @Router /admin/login-options [get]
+// @Router /auth/login-options [get]
 func (ct *Login) LoginOptions(c *gin.Context) {
 	loginLimiter := global.LoginLimiter
 	clientIp := c.ClientIP()
@@ -190,7 +196,9 @@ func (ct *Login) LoginOptions(c *gin.Context) {
 // @Description OidcAuth
 // @Accept  json
 // @Produce  json
-// @Router /admin/oidc/auth [post]
+// @Param body body apiReq.OidcAuthRequest true "授权请求和回跳地址"
+// @Success 200 {object} response.Response
+// @Router /auth/oauth/login [post]
 func (ct *Login) OidcAuth(c *gin.Context) {
 	f := &apiReq.OidcAuthRequest{}
 	err := c.ShouldBindJSON(f)
@@ -254,7 +262,7 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 // @Success 200 {object} response.Response{data=adResp.LoginPayload}
 // @Failure 500 {object} response.Response
 // @Param body body apiReq.OidcAuthQuery true "授权状态和票据"
-// @Router /admin/oidc/auth-query [post]
+// @Router /auth/oauth/query [post]
 func (ct *Login) OidcAuthQuery(c *gin.Context) {
 	o := &api.Oauth{}
 	u, ut := o.OidcAuthQueryPre(c, true)

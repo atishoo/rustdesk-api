@@ -4,11 +4,11 @@
 
 [English Doc](README_EN.md)
 
-本项目使用 Go 实现了卡皮远控的 API，并包含了 Web Admin 和 Web 客户端。
+本仓库提供 Go API 和内置 Web Client。管理控制台由 [rustdesk-web](https://github.com/atishoo/rustdesk-web) 独立构建和发布。
 
 
 <div align=center>
-<img src="https://img.shields.io/badge/golang-1.22-blue"/>
+<img src="https://img.shields.io/badge/golang-1.23-blue"/>
 <img src="https://img.shields.io/badge/gin-v1.9.0-lightBlue"/>
 <img src="https://img.shields.io/badge/gorm-v1.25.7-green"/>
 <img src="https://img.shields.io/badge/swag-v1.16.3-yellow"/>
@@ -107,7 +107,7 @@ App 登录后将账号状态同步给被控端后台服务，由后台每 30 秒
 
 * 管理控制台在配套的 Web 仓库中构建。[capylink-web](https://github.com/atishoo/rustdesk-web)
 
-* 后台访问地址是`http://<your server>[:port]/_admin/`
+* 控制台入口为 Web 服务的 `http://<your server>[:port]/_admin/`。
 * 初次安装不会预置管理员账号。开启注册后，首个完成邮箱验证码注册的账号会自动成为超级管理员。
 
 1. 管理员可通过侧栏管理用户、设备、地址簿及服务配置。
@@ -141,23 +141,24 @@ App 登录后将账号状态同步给被控端后台服务，由后台每 30 秒
 
 网页远程和分享入口随 API 一同提供。发起远程连接前须登录账号。
 
-配套控制台的“远程”页直接使用页面组件和 Canvas 控制在线设备，支持单台、多台、网页全屏和浏览器全屏。控制台通过 `/webclient/js/dist/remote.js` 加载共享远程核心，每个会话独立持有连接、视频解码器、音频和输入状态，不加载 Flutter 界面或 iframe。核心在连接前使用同源账号接口核对会话、服务地址和公钥，再读取该账号、设备和路由下记住的密码；网络配置直接使用服务端下发的 WebSocket 入口（优先 `ws_host`，未配置时使用 `id_server`）、公钥和 Relay；账号 API 核对通过且端点、公钥匹配后，WS 与 WSS 信令都携带已验证的账号令牌，最终发给中继的请求不携带账号令牌。
+控制台的“远程”页使用 Canvas 控制在线设备，支持单台、多台及全屏。控制台可部署在独立静态站点。将 Web 构建变量 `VITE_API_BASE_URL` 设为 API 服务器地址（例如 `https://api.example.com`），并确保浏览器能从该 API 站点访问 `/webclient/` 下的远控核心和音视频解码资源。API 允许跨域加载这些静态文件。
+
+远控核心每次连接前向登录使用的管理 API 核对会话、服务地址和公钥，再读取该会话和设备路由下记住的密码。信令优先使用 `ws_host`，未配置时使用 `id_server`。核对通过后，WS 和 WSS 信令均可携带账号令牌，最终发给中继的请求不携带账号令牌。
 
 控制台与 API 的远程资源需配套更新。`resources/web/js/src/remote.ts` 是原生页面使用的多会话入口，`crypto.ts` 提供普通入口与多会话入口共用的密码学操作，协议只在 `Connection` 中维护。执行 `resources/web/js` 下的 `npm run build` 会同时生成 `remote.js`、旧入口 `index.js`、共享连接块和 `vendor.js`；发布时同步首页及 Service Worker 缓存版本。普通 `/webclient/` 与分享入口沿用各自的启动流程。
 
-1. 如果已经登录了后台，web client将自动直接登录
-2. 如果没登录后台，点击右上角登录即可，api server已经自动配置好了
-3. 登录后，会自动同步ID服务器和KEY
-4. 登录后，会将地址簿自动保存到web client中，方便使用
+控制台内的 Canvas 复用当前控制台登录。单独打开普通 Web Client 时，请在该页面登录，登录后自动同步 ID Server、公钥和地址簿。
 
-内置 `/webclient/` 通过页面同源访问登录和账号配置。反向代理部署时，在同一域名转发 `/webclient/`、`/webclient-config/` 和 `/api/`。
+内置 `/webclient/` 通过页面同源访问登录和账号配置。反向代理部署时，在同一域名转发 `/webclient/`、`/webclient-config/` 和 `/api/`。使用受管入口时，还需转发 `/config/server` 和 `/me/devices/device-credential`。
 
-分享链接默认在 Web Client 同源访问 `/api/shared-peer`。独立部署且未转发该路由时，设置 `capylink.webclient-share-api-server` 或 `CAPYLINK_API_CAPYLINK_WEBCLIENT_SHARE_API_SERVER` 为实际 API 基础地址，例如 `https://api.example.com/capylink`。独立 Web Client 还须提供或转发 `/webclient-config/index.js`，以加载该 API 的兑换配置。跨域部署需在 API 入口为该独立 Web Client 来源配置 `/api/shared-peer` 的 CORS。
+分享链接默认在 Web Client 同源访问 `/api/shared-peer`。独立部署且未转发该路由时，设置 `capylink.webclient-share-api-server` 或 `CAPYLINK_API_CAPYLINK_WEBCLIENT_SHARE_API_SERVER` 为实际 API 基础地址，例如 `https://api.example.com/capylink`。独立 Web Client 还须提供或转发 `/webclient-config/index.js`，以加载该 API 的兑换配置。
 
-### 自动化文档: 使用 Swag 生成 API 文档，方便开发者理解和使用 API。
+### Swagger 接口文档
 
-1. 后台文档 `<youer server[:port]>/admin/swagger/index.html`
-2. PC端文档 `<youer server[:port]>/swagger/index.html`
+发布流程会生成文档。API 默认关闭以下两个入口及其 JSON 文件，访问返回 404。如需查看，在配置文件设置 `app.show-swagger: 1`，或设置环境变量 `CAPYLINK_API_APP_SHOW_SWAGGER=1` 后重启 API。使用配套 Compose 时，把该变量写入 `.env` 后执行 `docker compose up -d capylink-api`。
+
+1. 后台文档 `<your server[:port]>/docs/swagger/index.html`
+2. PC端文档 `<your server[:port]>/swagger/index.html`
    ![api_swag](docs/api_swag.png)
 
 ### CLI
@@ -191,11 +192,13 @@ OAuth 配置新增 `proxy_url` 后，已有数据库需要由部署者手动为 
 
 保存模型配置时，服务商与 API 地址相同且请求省略 `api_key`，会沿用已保存的密钥。允许无密钥的服务商可通过 `"api_key": ""` 清除密钥。
 
-Vite 默认通过同源代理访问 API，使用密码登录无需配置来源白名单。本地控制台跨域调用 API，或使用 Vite 地址进行 WebAuth 和 OIDC 登录时，在本机 API 的 `app.admin-origins` 或 `CAPYLINK_API_APP_ADMIN_ORIGINS` 中显式添加实际开发地址，例如 `http://127.0.0.1:5174`。
+控制台按业务模块提供接口，例如 `POST /auth/login`、`GET /users/me`、`GET /devices` 和 `GET /me/devices`。原生客户端和 Computer Use 保留 `/api/` 前缀。上述接口允许任意 HTTP(S) 站点跨域调用，无需登记域名。接口仍执行登录、令牌和权限校验。跨域访问不使用 Cookie 凭据，`Origin: null` 不受信任。`app.admin-origins` 仅用于 WebAuth 和外部 OAuth 的可信回跳来源。
 
 启用第三方 OAuth 登录时，API 默认直接访问 OAuth 提供商。若某个提供商需要 HTTP(S) 出站代理，可在该提供商的 OAuth 配置中填写 `proxy_url`。
 
-管理端 OAuth 请求须携带绝对 `redirect_url`，其来源须与请求来源一致，并已在 `app.admin-origins` 或 `capylink.api-server` 中配置。同源反向代理需保留原始 `Host`，将 `X-Forwarded-Proto` 设为公网协议，并在 `gin.trust-proxy` 或 `CAPYLINK_API_GIN_TRUST_PROXY` 中登记 API 的直接代理地址。
+原生客户端的 WebAuth 和首次 OAuth 绑定默认打开 `capylink.api-server` 下的 `/_admin/`。控制台使用独立域名时，将 `app.admin-url` 设为完整入口，例如 `https://console.example.com/_admin/`。仅设置 `app.admin-origins` 不会改变该入口。
+
+管理端 OAuth 请求须携带绝对 `redirect_url`，其来源须与请求来源一致，并与 `app.admin-url` 或 `capylink.api-server` 同源，或列入 `app.admin-origins`。同源反向代理需保留原始 `Host`，将 `X-Forwarded-Proto` 设为公网协议，并在 `gin.trust-proxy` 或 `CAPYLINK_API_GIN_TRUST_PROXY` 中登记 API 的直接代理地址。
 
 Web Client 连接统一要求登录。分享链接仍可创建，但打开链接的用户必须登录；ID Server 会收到登录令牌，配置共享 JWT 密钥后可校验令牌中的账号身份。
 
@@ -207,7 +210,9 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 |--------------------------------------------------------|--------------------------------------------------------------------------------|------------------------------|
 | TZ                                                     | 时区                                                                             | Asia/Shanghai                |
 | CAPYLINK_API_LANG                                      | 语言                                                                             | `en`,`zh-CN`                 |
-| CAPYLINK_API_APP_ADMIN_ORIGINS                         | 可信管理控制台 Origin，多个用英文逗号分隔，默认为空 | `http://127.0.0.1:5174` |
+| CAPYLINK_API_APP_WEB_SSO                               | 启用 WebAuth 登录，默认关闭。配套 Compose 的 `.env` 使用同名变量 | `true` |
+| CAPYLINK_API_APP_ADMIN_URL                             | 原生授权的控制台完整入口，默认使用 API 公网地址下的 `/_admin/` | `https://console.example.com/_admin/` |
+| CAPYLINK_API_APP_ADMIN_ORIGINS                         | 额外的 WebAuth 和外部 OAuth 可信回跳来源，多个用英文逗号分隔，默认为空 | `http://127.0.0.1:5174` |
 | CAPYLINK_API_APP_SHOW_SWAGGER                          | 是否可见swagger文档;`1`显示，`0`不显示，默认`0`不显示                                            | `1`                          |
 | CAPYLINK_API_APP_TOKEN_EXPIRE                          | token有效时长                                                                      | `168h`                       |
 | CAPYLINK_API_APP_CAPTCHA_THRESHOLD                     | 验证码触发次数，-1 不启用，0 一直启用。正数表示失败次数阈值，同时启用封禁时必须小于封禁阈值 | `-1` |
@@ -244,27 +249,25 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 
 ### 运行
 
-#### docker运行
+#### 单独运行 API 容器
 
-1. 直接docker运行,配置可以通过挂载配置文件`/app/conf/config.yaml`来修改,或者通过环境变量覆盖配置文件中的配置
+以下命令只运行 API 和内置 Web Client。需要管理控制台时，请使用下方的 Compose 部署。
 
-    ```bash
-    docker run -d --name capylink-api -p 21114:21114 \
-    -v /data/capylink/api:/app/data \
-    -e TZ=Asia/Shanghai \
-    -e CAPYLINK_API_LANG=zh-CN \
-    -e CAPYLINK_API_CAPYLINK_ID_SERVER=192.168.1.66:21116 \
-    -e CAPYLINK_API_CAPYLINK_RELAY_SERVER=192.168.1.66:21117 \
-    -e CAPYLINK_API_CAPYLINK_API_SERVER=http://192.168.1.66:21114 \
-    -e CAPYLINK_API_CAPYLINK_KEY=<key> \
-    ghcr.io/atishoo/capylink-api:ultrapro
-    ```
+```bash
+docker run -d --name capylink-api -p 21114:21114 \
+  -v /data/capylink/api:/app/data \
+  -e TZ=Asia/Shanghai \
+  -e CAPYLINK_API_LANG=zh-CN \
+  -e CAPYLINK_API_CAPYLINK_ID_SERVER=192.168.1.66:21116 \
+  -e CAPYLINK_API_CAPYLINK_RELAY_SERVER=192.168.1.66:21117 \
+  -e CAPYLINK_API_CAPYLINK_API_SERVER=http://192.168.1.66:21114 \
+  -e CAPYLINK_API_CAPYLINK_KEY="$CAPYLINK_API_CAPYLINK_KEY" \
+  ghcr.io/atishoo/capylink-api:ultrapro
+```
 
-2. 使用`docker compose`，参考[WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
+#### 使用发布包
 
-#### 下载release直接运行
-
-[下载地址](https://github.com/lejianwen/rustdesk-api/releases)
+从[发布页](https://github.com/atishoo/rustdesk-api/releases)下载对应平台的 API 包。管理控制台请按 [Web 部署说明](https://github.com/atishoo/rustdesk-web#构建与部署)单独运行。
 
 #### 源码安装
 
@@ -282,20 +285,11 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
     go install github.com/swaggo/swag/cmd/swag@latest
     ```
 
-3. 用 Node.js 22 编译同级目录的配套控制台。[capylink-web](https://github.com/atishoo/rustdesk-web)
-   ```bash
-   (cd ../rustdesk-web && npm ci && npm run build)
-   mkdir -p resources/admin
-   cp -a ../rustdesk-web/dist/. resources/admin/
-   ```
-   GitHub Actions 默认构建同一所有者的 `rustdesk-web`。可通过仓库变量 `WEBCLIENT_REPOSITORY` 和 `WEBCLIENT_REF` 指定配套仓库和版本。配套仓库为私有仓库时，在 API 仓库配置 `RUSTDESK_WEB_READ_TOKEN`，授予该 Web 仓库的内容读取权限。发布 API 前先发布对应的 Web 版本。
+3. 如需独立镜像，在 API 仓库根目录构建。
+    ```bash
+    docker build -f Dockerfile.dev -t capylink-api:local .
+    ```
 
-   如需本地构建开发镜像，在 API 仓库根目录运行以下命令。
-   ```bash
-   docker build -f Dockerfile.dev --build-context capylink-web=../rustdesk-web .
-   ```
-   定制客户端可以在 GitHub Actions 仓库变量、Compose 环境或 `docker build --build-arg` 中设置 `VITE_NATIVE_CLIENT_SCHEME`，值为已注册的客户端协议名。
-   控制台标题使用构建变量 `VITE_CONSOLE_TITLE`，默认显示「管理控制台」。发布包从 API 仓库的 GitHub Actions 变量读取该值，开发镜像可通过 Compose 环境或 `docker build --build-arg VITE_CONSOLE_TITLE="自定义标题"` 传入。源码构建时，在运行 `npm run build` 前设置该变量。
 4. 运行
     ```bash
     #直接运行
@@ -312,18 +306,39 @@ Web Client 连接统一要求登录。分享链接仍可创建，但打开链接
 5. 编译，如果想自己编译,先cd到项目根目录，然后windows下直接运行`build.bat`,linux下运行`build.sh`,编译后会在`release`
    目录下生成对应的可执行文件。直接运行编译后的可执行文件即可。
 
-6. 打开浏览器访问`http://<your server[:port]>/_admin/`，使用邮箱获取验证码完成注册。首个注册账号会自动成为超级管理员。
+6. 本地联调可执行 `docker compose -f docker-compose-dev.yaml up --build` 启动 API，在 [Web 仓库](https://github.com/atishoo/rustdesk-web) 运行 `npm ci && npm run dev`。访问 `http://127.0.0.1:5174`，首个通过邮箱验证注册的账号将成为超级管理员。
 
+#### 使用 Compose 部署 API 和管理控制台
 
-#### 使用 UltraPro API 镜像
+[生产 Compose](./docker-compose.yaml) 分别运行 `ghcr.io/atishoo/capylink-api:ultrapro` 和 `ghcr.io/atishoo/capylink-web:ultrapro`。Web 容器的 Nginx 对外提供 `21114` 端口，首页跳转到 `/_admin/`，其余服务路径（包括 `/auth/`、`/devices`、`/api/`、`/webclient/`、`/webclient-config/`、`/upload/`）按原路径转发给内网 API。API 本身不再提供控制台页面。ID Server 和 Relay Server 仍使用独立的 `ghcr.io/atishoo/capylink-server:ultrapro` 镜像。
 
-UltraPro 分支构建完成后，可直接部署多架构镜像 `ghcr.io/atishoo/capylink-api:ultrapro`。镜像包含 API 和管理控制台。ID Server 与 Relay Server 使用独立的 `ghcr.io/atishoo/capylink-server:ultrapro` 镜像。GHCR 包为私有时，先执行 `docker login ghcr.io`，再使用这两个镜像和现有 Compose 配置启动服务。
+同源反代需要用 `VITE_API_BASE_URL=/` 构建 Web。当前 Web 仓库的 `.env.production` 使用固定的跨域地址，修改 Nginx 上游无法切换该地址。在 Web 仓库执行 `docker build --build-arg VITE_API_BASE_URL=/ -t capylink-web:local .`，再在 Compose 同目录的 `.env` 中填写以下配置。私有镜像需先执行 `docker login ghcr.io`。
 
-#### 使用 Compose 运行 API
+```dotenv
+CAPYLINK_WEB_IMAGE=capylink-web:local
+CAPYLINK_ID_SERVER=desk.example.com:21116
+CAPYLINK_RELAY_SERVER=desk.example.com:21117
+CAPYLINK_API_SERVER=https://desk.example.com
+CAPYLINK_API_CAPYLINK_KEY=替换为独立hbbs的完整公钥
+```
 
-使用本仓库的 `docker-compose.yaml` 单独启动 API 和管理控制台。ID Server 与 Relay Server 使用独立的 `ghcr.io/atishoo/capylink-server:ultrapro` 镜像部署，服务地址和公钥通过环境变量传给 API。环境变量名称见该文件及上方配置表。
+`CAPYLINK_API_SERVER` 填浏览器和客户端访问的公网入口，保留非默认端口。公钥须保留末尾的 `=`。直接使用 HTTP 时，例如 `http://192.168.1.66:21114`。如由前置代理终止 HTTPS，请将请求转发到 Web 的 `21114`，保留原始 Host，覆盖 `X-Forwarded-Proto` 和 `X-Forwarded-For`，并将 `CAPYLINK_TRUSTED_PROXY` 设为 Web 实际看到的前置代理 IP。该代理入口应仅允许前置代理访问。
 
-在 Compose 同目录的 `.env` 中设置 `CAPYLINK_API_CAPYLINK_KEY`，值为独立 hbbs 服务的完整公钥（包括末尾的 `=`）。确认独立的 ID Server 与 Relay Server 已启动并填好三个服务地址后，再运行 `docker compose up -d` 启动 API。
+Web 与 API 分机部署时，在 Web 的 Compose `.env` 或容器环境中设置 `CAPYLINK_API_UPSTREAM=10.0.0.8:21114`，替换为 API 的内网主机和端口。使用同源反代时，构建 Web 前设置 `VITE_API_BASE_URL=/`。
+
+控制台和 Canvas 网页远程均支持跨域直连。需另行对外提供 API 地址，配套 Compose 默认只发布 Web 端口。在 `.env` 设置 `CAPYLINK_API_SERVER=https://api.example.com` 和 `CAPYLINK_ADMIN_URL=https://console.example.com/_admin/`，构建 Web 时设置 `VITE_API_BASE_URL=https://api.example.com`。详见 [Web 的 API 地址配置](https://github.com/atishoo/rustdesk-web/blob/ultrapro/README.md#api-地址配置)。
+
+API 只信任 Web 容器的固定地址。默认网段为 `172.30.211.0/24`，如有冲突可设置 `CAPYLINK_NETWORK_PREFIX`，例如 `172.25.10`。使用自有网关时，也可只将 `/`、`/_admin` 和 `/_admin/` 下的请求交给 Web，其余请求直接交给 API，并将 API 的 `gin.trust-proxy` 设为实际网关地址。
+
+```bash
+docker compose up -d
+# 重新构建本地镜像后，仅更新控制台
+docker compose up -d --no-deps capylink-web
+# 仅更新 API
+docker compose up -d --no-deps --pull always capylink-api
+```
+
+Web 容器也承担反向代理，重建时公网入口会短暂中断。通过 `CAPYLINK_WEB_IMAGE` 和 `CAPYLINK_API_IMAGE` 可分别指定带标签或摘要的完整镜像名。控制台标题和原生客户端协议在 Web 仓库配置。变更远程核心接口时需选用与 API 配套的控制台版本。
 
 启用 JWT 时，API 与独立 hbbs 须设置相同的 `CAPYLINK_API_JWT_KEY`。hbbs 未设置该值时只检查令牌非空，API 未设置时 hbbs 会拒绝所有登录令牌。
 

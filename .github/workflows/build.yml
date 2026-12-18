@@ -19,7 +19,7 @@ on:
         required: false
         default: ''
       GHCR_IMAGE_NAMESPACE:
-        description: 'GitHub Container Registry image namespace (Default: Your Github username)'
+        description: 'GitHub Container Registry image namespace (default: repository owner)'
         required: false
         default: ''
       SKIP_DOCKER_HUB:
@@ -30,23 +30,15 @@ on:
         description: 'Set to true to skip pushing to GHCR (default: false)'
         required: false
         default: 'false'
-      WEBCLIENT_REPOSITORY:
-        description: 'Management console repository (owner/name)'
-        required: false
-      WEBCLIENT_REF:
-        description: 'Management console branch, tag, or commit'
-        required: false
 permissions:
   contents: write
   packages: write
 
 env:
   LATEST_TAG: latest
-  WEBCLIENT_REPOSITORY: ${{ inputs.WEBCLIENT_REPOSITORY || vars.WEBCLIENT_REPOSITORY || format('{0}/rustdesk-web', github.repository_owner) }}
-  WEBCLIENT_REF: ${{ inputs.WEBCLIENT_REF || vars.WEBCLIENT_REF || (github.ref_name == 'ultrapro' && 'ultrapro' || 'main') }}
   BASE_IMAGE_NAMESPACE: ${{ github.event.inputs.BASE_IMAGE_NAMESPACE || github.actor }}
   DOCKERHUB_IMAGE_NAMESPACE: ${{ github.event.inputs.DOCKERHUB_IMAGE_NAMESPACE || github.actor }}
-  GHCR_IMAGE_NAMESPACE: ${{ github.event.inputs.GHCR_IMAGE_NAMESPACE || github.actor }}
+  GHCR_IMAGE_NAMESPACE: ${{ github.event.inputs.GHCR_IMAGE_NAMESPACE || github.repository_owner }}
   SKIP_DOCKER_HUB: ${{ github.event.inputs.SKIP_DOCKER_HUB || (github.ref_name == 'ultrapro' && 'true' || 'false') }}
   SKIP_GHCR: ${{ github.event.inputs.SKIP_GHCR || 'false' }}
 jobs:
@@ -66,35 +58,11 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Checkout management console
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ env.WEBCLIENT_REPOSITORY }}
-          path: capylink-web
-          ref: ${{ env.WEBCLIENT_REF }}
-          token: ${{ secrets.RUSTDESK_WEB_READ_TOKEN || github.token }}
-          persist-credentials: false
 
       - name: Set up Go environment
         uses: actions/setup-go@v6
         with:
           go-version: '1.23'  # 选择 Go 版本
-
-      - name: Set up npm
-        uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-
-      - name: Build management console
-        working-directory: capylink-web
-        env:
-          VITE_NATIVE_CLIENT_SCHEME: ${{ vars.VITE_NATIVE_CLIENT_SCHEME || 'capylink' }}
-          VITE_CONSOLE_TITLE: ${{ vars.VITE_CONSOLE_TITLE }}
-        run: |
-          npm ci
-          npm run build
-          mkdir -p ../resources/admin/
-          cp -a dist/. ../resources/admin/
 
       - name: tidy
         run: go mod tidy
@@ -111,8 +79,7 @@ jobs:
       - name: swag
         run: |
           go install github.com/swaggo/swag/cmd/swag@latest
-          swag init -g cmd/apimain.go --output docs/api --instanceName api --exclude http/controller/admin
-          swag init -g cmd/apimain.go --output docs/admin --instanceName admin --exclude http/controller/api
+          go generate -run swag generate_api.go
 
       - name: Build for ${{ matrix.job.goos }}-${{ matrix.job.platform }}
         run: |
@@ -225,10 +192,8 @@ jobs:
       - name: Build package for ${{ matrix.job.platform }} arch
         run: |
           mv ${{ matrix.job.platform }}/release/apimain debian-build/${{ matrix.job.platform }}/bin/capylink-api
-          mv ${{ matrix.job.platform }}/release/resources/admin resources
           chmod -v a+x debian-build/${{ matrix.job.platform }}/bin/*
-          mkdir -p data
-          cp -vr debian systemd conf data resources runtime debian-build/${{ matrix.job.platform }}/
+          cp -r debian systemd ${{ matrix.job.platform }}/release/{conf,data,resources,runtime} debian-build/${{ matrix.job.platform }}/
           cat debian/control.tpl | sed 's/{{ ARCH }}/${{ matrix.job.debian_platform }}/' > debian-build/${{ matrix.job.platform }}/debian/control
           cd debian-build/${{ matrix.job.platform }}/
           debuild -i -us -uc -b -a${{ matrix.job.debian_platform}}
@@ -389,7 +354,7 @@ jobs:
         if: ${{ env.SKIP_GHCR == 'false' }}
         uses: Noelware/docker-manifest-action@v0.2.3
         with:
-          base-image: ghcr.io/${{ env.BASE_IMAGE_NAMESPACE }}/capylink-api:${{ env.TAG }}
+          base-image: ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:${{ env.TAG }}
           extra-images: ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:${{ env.TAG }}-amd64,
             ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:${{ env.TAG }}-armv7l,
             ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:${{ env.TAG }}-arm64
@@ -410,7 +375,7 @@ jobs:
         if: ${{ env.SKIP_GHCR == 'false' }}
         uses: Noelware/docker-manifest-action@v0.2.3
         with:
-          base-image: ghcr.io/${{ env.BASE_IMAGE_NAMESPACE }}/capylink-api:latest
+          base-image: ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:latest
           extra-images: ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:latest-amd64,
             ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:latest-armv7l,
             ghcr.io/${{ env.GHCR_IMAGE_NAMESPACE }}/capylink-api:latest-arm64

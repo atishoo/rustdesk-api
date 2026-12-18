@@ -14,15 +14,6 @@ type File struct {
 }
 
 // OssToken 文件
-// @Tags 文件
-// @Summary 获取ossToken
-// @Description 获取ossToken
-// @Accept  json
-// @Produce  json
-// @Success 200 {object} response.Response
-// @Failure 500 {object} response.Response
-// @Router /admin/file/oss_token [get]
-// @Security token
 func (f *File) OssToken(c *gin.Context) {
 	token := global.Oss.GetPolicyToken("")
 	response.Success(c, token)
@@ -51,16 +42,6 @@ func (f *File) Notify(c *gin.Context) {
 }
 
 // Upload 上传文件到本地
-// @Tags 文件
-// @Summary 上传文件到本地
-// @Description 上传文件到本地
-// @Accept  multipart/form-data
-// @Produce  json
-// @Param file formData file true "上传文件示例"
-// @Success 200 {object} response.Response
-// @Failure 500 {object} response.Response
-// @Router /admin/file/upload [post]
-// @Security token
 func (f *File) Upload(c *gin.Context) {
 	file, _ := c.FormFile("file")
 	timePath := time.Now().Format("20060102") + "/"

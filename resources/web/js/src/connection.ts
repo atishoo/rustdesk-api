@@ -2,7 +2,7 @@ import Websock from "./websock";
 import * as message from "./message.js";
 import * as rendezvous from "./rendezvous.js";
 import { loadVp9 } from "./codec";
-import { decodeSharedPassword, resolveManagedCredential } from "./ljw";
+import { decodeSharedPassword, getAccountToken, resolveManagedCredential, resolveWebClientApi } from "./ljw";
 import * as sha256 from "fast-sha256";
 import * as crypto from "./crypto";
 import { decompress, getWebClientUri, mapKey, matchesRendezvous, mixedContentWebSocketError, PORT, proxyIdPath, sleep, websocketScheme } from "./common";
@@ -20,6 +20,7 @@ type SharedTarget = ConnectionTarget & { passwordBase64: string | undefined; opt
 export interface ConnectionRuntime {
   mode: "managed" | "shared" | "ordinary";
   managedTarget?: ConnectionTarget;
+  managedApi: string;
   sharedTarget?: SharedTarget;
   readManagedToken(): string | undefined;
   loadManagedPassword(target: ConnectionTarget): { password?: string; remember?: boolean };
@@ -133,9 +134,8 @@ export default class Connection {
       const timeout = window.setTimeout(() => check.abort(), 5000);
       let deployment: { id_server: string; ws_host?: string; key: string; relay_server: string } | undefined;
       try {
-        const response = await fetch("/api/admin/config/server", {
+        const response = await fetch(this.runtime.managedApi + "config/server", {
           headers: { "api-token": requestToken },
-          mode: "same-origin",
           credentials: "omit",
           redirect: "error",
           cache: "no-store",
@@ -165,7 +165,7 @@ export default class Connection {
       this._hash = undefined;
       this._managedPasswordAttempt = undefined;
     }
-    const accountToken = this._managedTarget ? null : sessionStorage.getItem("access_token");
+    const accountToken = this._managedTarget ? null : getAccountToken();
     if (!this._managedTarget && !accountToken) {
       this.msgbox("error", "Login Required", "请先登录账号后再连接设备。");
       return;
@@ -173,7 +173,7 @@ export default class Connection {
     if (!target) this._ordinaryAccountToken = accountToken;
     const deployment = accountToken ? await this.runtime.getServerConf(accountToken) : undefined;
     if (accountToken && (generation !== this._startGeneration || !this.runtime.isCurrent(this) ||
-        sessionStorage.getItem("access_token") !== accountToken)) return;
+        getAccountToken() !== accountToken)) return;
     if (!target) {
       const server = deployment?.ws_host || deployment?.id_server;
       if (!deployment || typeof server !== "string" || !server || typeof deployment.key !== "string") {
@@ -232,8 +232,8 @@ export default class Connection {
     let relayTarget = target ?? (sessionStorage.getItem("api-server") === defaultApi ? getPublishedRelayTarget(signalUri) : undefined);
     if (this._managedTarget) {
       token = requestToken;
-    } else if (accountToken && sessionStorage.getItem("access_token") === accountToken &&
-               deployment?.apiServer === (window.capylinkWebClientApiServer || sessionStorage.getItem("api-server") || location.origin) &&
+    } else if (accountToken && getAccountToken() === accountToken &&
+               deployment?.apiServer === resolveWebClientApi() &&
                deployment?.key === key && matchesRendezvous(signalUri, deployment.ws_host || deployment.id_server)) {
       token = accountToken;
       if (!target) {
@@ -405,7 +405,7 @@ export default class Connection {
 
     this._managedPeerKey = undefined;
     const answer = this.runtime.readManagedToken() === token
-      ? await resolveManagedCredential(token, this.deviceId(), hash, crypto.encodeBase64(peerKey))
+      ? await resolveManagedCredential(this.runtime.managedApi, token, this.deviceId(), hash, crypto.encodeBase64(peerKey))
       : null;
     if (this._ws !== ws) return true;
     if (answer === null || this.runtime.readManagedToken() !== token) {
@@ -761,7 +761,7 @@ export default class Connection {
       this._options[name] = value;
     }
     this._options["tm"] = new Date().getTime();
-    if (this._managedTarget || this._sharedTarget || this._ordinaryAccountToken !== sessionStorage.getItem("access_token") ||
+    if (this._managedTarget || this._sharedTarget || this._ordinaryAccountToken !== getAccountToken() ||
         this._ordinaryNetwork?.server !== this.runtime.getNetworkOption("custom-rendezvous-server") ||
         this._ordinaryNetwork?.key !== this.runtime.getNetworkOption("key")) return;
     const peers = this.runtime.getPeers();
@@ -940,7 +940,7 @@ export default class Connection {
     this._videoDecoder?.close();
     this._videoDecoder = undefined;
     try {
-      const decoder = await loadVp9(undefined, pending.signal);
+      const decoder = await loadVp9(pending.signal);
       if (generation !== this._videoGeneration) { decoder.close(); return; }
       this._videoDecoder = decoder;
     } catch (error) {

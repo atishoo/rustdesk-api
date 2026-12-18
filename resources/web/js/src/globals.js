@@ -3,7 +3,7 @@ export {verify, decodeBase64, genBoxKeyPair, genSecretKey, seal, encrypt, decryp
 import {checkIfRetry, version} from "./gen_js_from_hbb";
 import {initZstd, translate} from "./common";
 import PCMPlayer from "pcm-player";
-import {initializeWebClient, loadManagedPassword, saveManagedPassword, readManagedLaunchToken, clearWebClientAccount, getServerConf, getWebClientNetworkOption, isSharedAccountOption, managedLaunch, ordinaryNetworkOptions, setWebClientAccountApi, shareToken, sharedLaunch, sharedTarget} from "./ljw";
+import {accountKey, accountOptions, initializeWebClient, managedSession, clearWebClientAccount, getServerConf, getWebClientNetworkOption, isSharedAccountOption, managedLaunch, ordinaryNetworkOptions, resolveWebClientApi, setWebClientAccountApi, shareToken, sharedLaunch, sharedTarget} from "./ljw";
 
 initializeWebClient();
 
@@ -21,10 +21,6 @@ const scopedOptionFields = {
 };
 const scopedLaunch = managedLaunch || sharedLaunch;
 let accountApiChanging = false;
-
-function resolveWebClientApi(apiServer) {
-    return apiServer || sessionStorage.getItem('webclient-config-api-server') || location.origin;
-}
 
 window.curConn = undefined;
 window.isMobile = () => {
@@ -135,9 +131,7 @@ export function newConn() {
         mode: managedLaunch ? 'managed' : sharedLaunch ? 'shared' : 'ordinary',
         get managedTarget() { return window.capylinkManagedTarget; },
         get sharedTarget() { return sharedTarget; },
-        readManagedToken: readManagedLaunchToken,
-        loadManagedPassword,
-        saveManagedPassword,
+        ...managedSession(),
         getServerConf,
         getNetworkOption: getWebClientNetworkOption,
         getPeers,
@@ -245,22 +239,22 @@ window.setByName = (name, value) => {
                 }
                 break;
             }
-            if (option.name === 'access_token' || option.name === 'access_token_deployment' || option.name === 'user_info') {
+            if (accountOptions.has(option.name)) {
                 if (!accountApiChanging) {
+                    const key = accountKey(option.name);
                     if (option.name === 'access_token') {
-                        if ((sessionStorage.getItem('access_token') || '') !== option.value) {
+                        if ((sessionStorage.getItem(key) || '') !== option.value) {
                             close();
                             clearWebClientAccount();
                         }
                         if (option.value) {
-                            sessionStorage.setItem(option.name, option.value);
+                            sessionStorage.setItem(key, option.value);
                             getServerConf(option.value);
-                            if (sharedLaunch) setTimeout(() => {
-                                window.location.href = `${window.location.pathname}#/?share_token=${encodeURIComponent(shareToken || '')}`;
-                            }, 0);
+                            // Flutter consumes the launch hash. Restore it without navigating to the ordinary client.
+                            if (sharedLaunch) history.replaceState(history.state, '', `#/?share_token=${encodeURIComponent(shareToken || '')}`);
                         }
                     } else {
-                        sessionStorage.setItem(option.name, option.value);
+                        sessionStorage.setItem(key, option.value);
                     }
                 }
             } else if (ordinaryNetworkOptions.has(option.name)) {
@@ -331,15 +325,15 @@ function _getByName(name, arg) {
                 const field = scopedOptionFields[arg];
                 const target = sharedLaunch ? sharedTarget : window.capylinkManagedTarget;
                 if (!field || !target) return '';
-                if (field === 'api') return (sharedLaunch && window.capylinkWebClientApiServer) || location.origin;
+                if (field === 'api') return sharedLaunch ? resolveWebClientApi() : location.origin;
                 return target[field] ?? '';
             }
             if (arg === 'api-server' || arg === 'wc-api-server') {
-                return resolveWebClientApi(sessionStorage.getItem('api-server'));
+                return resolveWebClientApi();
             }
-            if (arg === 'access_token' || arg === 'access_token_deployment' || arg === 'user_info') {
+            if (accountOptions.has(arg)) {
                 if (accountApiChanging) return '';
-                const value = sessionStorage.getItem(arg);
+                const value = sessionStorage.getItem(accountKey(arg));
                 if (arg === 'access_token' && value) getServerConf(value);
                 return value;
             }

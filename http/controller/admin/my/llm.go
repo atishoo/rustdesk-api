@@ -24,6 +24,13 @@ type llmChatEvent struct {
 	Message   string  `json:"message,omitempty"`
 }
 
+// @Tags 大模型
+// @Summary 执行一轮智能体对话
+// @Accept json
+// @Param body body service.LLMAgentInput true "执行一轮智能体对话"
+// @Success 200 {object} response.Response
+// @Router /me/agent/turn [post]
+// @Security token
 func (co *LLM) AgentTurn(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 24<<20)
@@ -53,6 +60,11 @@ func (co *LLM) AgentTurn(c *gin.Context) {
 	response.Success(c, result)
 }
 
+// @Tags 大模型
+// @Summary 获取可用模型
+// @Success 200 {object} response.Response
+// @Router /me/llm/models [get]
+// @Security token
 func (co *LLM) Models(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	models, err := service.ListLLMModels(c.Request.Context())
@@ -63,6 +75,14 @@ func (co *LLM) Models(c *gin.Context) {
 	response.Success(c, gin.H{"models": models})
 }
 
+// @Tags 大模型
+// @Summary 流式对话
+// @Accept json
+// @Param body body service.LLMChatInput true "流式对话"
+// @Produce text/event-stream
+// @Success 200 {string} string "对话事件流"
+// @Router /me/llm/chat [post]
+// @Security token
 func (co *LLM) Chat(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 24<<20)

@@ -19,7 +19,7 @@ capylink:
 
 远程 Computer Use 默认关闭。用登录桌面的普通用户执行 `capylink --computer-use --enable-remote` 并重新打开主界面，授权当前配置的部署。若首次导出时尚无设备密钥，先执行启用命令并重新打开主界面，再导出和登记公钥。设备未登记或 API 返回鉴权拒绝后，重新打开主界面或重新登录以恢复轮询。执行 `capylink --computer-use --disable-remote` 可关闭远程执行。macOS 还需要开启本机 Computer Use 桥接并在窗口中批准远程会话。
 
-管理控制台建议与 API 部署在同一 HTTPS 来源。跨 Origin 使用后台任务时，将控制台来源加入 `app.admin-origins`，以通过浏览器预检和 Computer Use 请求的来源校验。网页桌面墙要求同源部署，发布包还需包含 `/webclient/js/dist/remote.js` 及其依赖。
+管理控制台建议与 API 部署在同一 HTTPS 来源。后台任务允许跨域访问，无需登记控制台来源，仍须使用 HTTPS 并提供有效令牌。网页桌面墙可跨域访问 API 站点，API 发布包需包含 `/webclient/js/dist/remote.js` 及其依赖。
 
 ## 在远程页面使用 Agent
 

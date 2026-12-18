@@ -7,8 +7,11 @@ Dockerfile
 Dockerfile.dev
 docker-dev.sh
 
-# Ignore the data directory
+# Ignore local data and frontend build artifacts
 data/
+runtime/
+**/resources/admin/
+**/node_modules/
 
 # Ignore version control system directories
 .git/

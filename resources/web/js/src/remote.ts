@@ -3,13 +3,14 @@ import { cryptoReady } from "./crypto";
 import { controlKeyFromJSON, ControlKey } from "./message";
 import { KEY_MAP } from "./gen_js_from_hbb";
 import { initZstd } from "./common";
-import { loadManagedPassword, readManagedLaunchToken, saveManagedPassword } from "./ljw";
+import { managedSession } from "./ljw";
 import PCMPlayer from "pcm-player";
 
 export type RemoteEvent = { name: string; [key: string]: unknown };
 export type Modifiers = { alt: boolean; ctrl: boolean; shift: boolean; meta: boolean };
 export type ManagedRemoteOptions = {
   canvas: HTMLCanvasElement;
+  apiBaseURL: URL;
   target: ConnectionTarget;
   launchSession: string;
   muted: boolean;
@@ -57,16 +58,26 @@ function loadScript(path: string, available: () => boolean) {
   });
 }
 
-function ready() {
+function ready(webClient: string) {
   dependencies ??= Promise.all([
     cryptoReady,
     initZstd(),
-    loadScript("/webclient/yuv-canvas-1.2.6.js", () => Boolean((window as any).YUVCanvas)),
-    loadScript("/webclient/ogvjs-1.8.6/ogv.js", () => Boolean((window as any).OGVLoader)),
+    loadScript(webClient + "/yuv-canvas-1.2.6.js", () => Boolean((window as any).YUVCanvas)),
+    loadScript(webClient + "/ogvjs-1.8.6/ogv.js", () => Boolean((window as any).OGVLoader)),
   ]).then(() => {
-    (window as any).OGVLoader.base = "/webclient/ogvjs-1.8.6";
+    (window as any).OGVLoader.base = webClient + "/ogvjs-1.8.6";
   }).catch((error) => { dependencies = undefined; throw error; });
   return dependencies;
+}
+
+function createAudioWorker(webClient: string) {
+  const src = webClient + "/libopus.js?v=74b70c72";
+  if (src.startsWith("/")) return new Worker(src);
+  // Classic workers need a local entry point. Opus accepts an explicit WASM URL.
+  const code = `self.LIBOPUS_WASM_URL=${JSON.stringify(webClient + "/libopus.wasm")};importScripts(${JSON.stringify(src)});`;
+  const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  try { return new Worker(url); }
+  finally { URL.revokeObjectURL(url); }
 }
 
 const browserKeys: Record<string, string> = {
@@ -78,10 +89,11 @@ const browserKeys: Record<string, string> = {
 const rightKeys: Record<string, string> = { ControlRight: "RControl", ShiftRight: "RShift", AltRight: "RAlt", MetaRight: "RWin" };
 
 export async function createManagedRemote(options: ManagedRemoteOptions): Promise<ManagedRemote> {
-  const { canvas, launchSession, onEvent } = options;
+  const { canvas, apiBaseURL, launchSession, onEvent } = options;
   const target = Object.freeze({ ...options.target });
   if (!target.id || !target.server || !/^[a-f0-9]{32}$/.test(launchSession)) throw new Error("远程连接配置无效");
-  await ready();
+  const webClient = (apiBaseURL.origin === location.origin ? "" : apiBaseURL.origin) + "/webclient";
+  await ready(webClient);
   let closed = false;
   let running = false;
   let attempt = 0;
@@ -123,9 +135,7 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
   const runtime: ConnectionRuntime = {
     mode: "managed",
     managedTarget: target,
-    readManagedToken: () => readManagedLaunchToken(launchSession),
-    loadManagedPassword: (value) => loadManagedPassword(value, launchSession),
-    saveManagedPassword: (value, password, expected) => saveManagedPassword(value, password, expected, launchSession),
+    ...managedSession(apiBaseURL, launchSession),
     getServerConf: () => undefined,
     getNetworkOption: () => null,
     getPeers: () => ({}),
@@ -187,7 +197,7 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
       try {
         player = new PCMPlayer({ channels, sampleRate, inputCodec: "Int16", flushTime: 250 });
         player.volume(connection.getOption("disable-audio") ? 0 : 1);
-        const worker = new Worker("/webclient/libopus.js?v=74b70c72");
+        const worker = createAudioWorker(webClient);
         audioWorker = worker;
         worker.onmessage = (event) => { if (!closed && audioWorker === worker && player) player.feed(event.data); };
         worker.onerror = () => { if (audioWorker === worker) { stopAudio(); emit("audio_error", { text: "远程音频不可用" }); } };
@@ -314,7 +324,7 @@ export async function createManagedRemote(options: ManagedRemoteOptions): Promis
     },
   };
   const changedSession = (event: StorageEvent) => {
-    if (event.storageArea === localStorage && (event.key === "capylink-web-token" || event.key === null) && !readManagedLaunchToken(launchSession)) {
+    if (event.storageArea === localStorage && (event.key === "capylink-web-token" || event.key === null) && !runtime.readManagedToken()) {
       emit("msgbox", { type: "error", title: "登录状态已变化", text: "请重新登录后再连接。" });
       session.close();
     }

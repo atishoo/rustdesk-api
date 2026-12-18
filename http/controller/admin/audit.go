@@ -25,7 +25,7 @@ type Audit struct {
 // @Param from_peer query int false "来源设备"
 // @Success 200 {object} response.Response{data=model.AuditConnList}
 // @Failure 500 {object} response.Response
-// @Router /admin/audit_conn/list [get]
+// @Router /audits [get]
 // @Security token
 func (a *Audit) ConnList(c *gin.Context) {
 	query := &admin.AuditQuery{}
@@ -54,7 +54,7 @@ func (a *Audit) ConnList(c *gin.Context) {
 // @Param body body model.AuditConn true "链接日志信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/audit_conn/delete [post]
+// @Router /audits/delete [post]
 // @Security token
 func (a *Audit) ConnDelete(c *gin.Context) {
 	f := &model.AuditConn{}
@@ -90,7 +90,7 @@ func (a *Audit) ConnDelete(c *gin.Context) {
 // @Param body body admin.AuditConnLogIds true "链接日志"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/audit_conn/batchDelete [post]
+// @Router /audits/batch-delete [post]
 // @Security token
 func (a *Audit) BatchConnDelete(c *gin.Context) {
 	f := &admin.AuditConnLogIds{}
@@ -124,7 +124,7 @@ func (a *Audit) BatchConnDelete(c *gin.Context) {
 // @Param from_peer query int false "来源设备"
 // @Success 200 {object} response.Response{data=model.AuditFileList}
 // @Failure 500 {object} response.Response
-// @Router /admin/audit_file/list [get]
+// @Router /audits/files [get]
 // @Security token
 func (a *Audit) FileList(c *gin.Context) {
 	query := &admin.AuditQuery{}
@@ -157,7 +157,7 @@ func (a *Audit) FileList(c *gin.Context) {
 // @Param body body model.AuditFile true "文件日志信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/audit_file/delete [post]
+// @Router /audits/files/delete [post]
 // @Security token
 func (a *Audit) FileDelete(c *gin.Context) {
 	f := &model.AuditFile{}
@@ -193,7 +193,7 @@ func (a *Audit) FileDelete(c *gin.Context) {
 // @Param body body admin.AuditFileLogIds true "文件日志"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/audit_file/batchDelete [post]
+// @Router /audits/files/batch-delete [post]
 // @Security token
 func (a *Audit) BatchFileDelete(c *gin.Context) {
 	f := &admin.AuditFileLogIds{}

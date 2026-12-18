@@ -5,10 +5,14 @@ go env -w GOPROXY=https://goproxy.cn,direct
 go env -w CGO_ENABLED=1
 go env -w GOOS=windows
 go env -w GOARCH=amd64
-swag init -g cmd/apimain.go --output docs/api --instanceName api --exclude http/controller/admin
-swag init -g cmd/apimain.go --output docs/admin --instanceName admin --exclude http/controller/api
+where swag >nul 2>&1
+if not errorlevel 1 (
+    go generate -run swag generate_api.go || exit /b 1
+)
 go build -o release/apimain.exe cmd/apimain.go
-xcopy resources release\resources /E /I /Y
+if errorlevel 1 exit /b 1
+robocopy resources release\resources /E /XD "%CD%\resources\admin" node_modules
+if errorlevel 8 exit /b 1
 xcopy docs release\docs /E /I /Y
 xcopy conf release\conf /E /I /Y
 mkdir release\runtime

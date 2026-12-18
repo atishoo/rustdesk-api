@@ -12,283 +12,179 @@ import (
 )
 
 func Init(g *gin.Engine) {
-
-	//swagger
-	//g.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 	if global.Config.App.ShowSwagger == 1 {
-		g.GET("/admin/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.InstanceName("admin")))
+		g.GET("/docs/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.InstanceName("admin")))
 	}
 
-	adg := g.Group("/api/admin")
-	g.GET("/api/avatar/:name", (&admin.User{}).Avatar)
-	adg.OPTIONS("/*path", func(c *gin.Context) {})
-	LoginBind(adg)
-	adg.POST("/user/email-code", (&admin.User{}).EmailCode)
-	adg.POST("/user/register", (&admin.User{}).Register)
-	adg.POST("/user/reset-password", (&admin.User{}).ResetPassword)
+	users := &admin.User{}
+	g.GET("/api/avatar/:name", users.Avatar)
 
-	ConfigBind(adg)
-
-	adg.Use(middleware.BackendUserAuth())
-	//FileBind(adg)
-	UserBind(adg)
-	TagBind(adg)
-	AddressBookBind(adg)
-	PeerBind(adg)
-	OauthBind(adg)
-	LoginLogBind(adg)
-	AuditBind(adg)
-	AddressBookCollectionBind(adg)
-	UserTokenBind(adg)
-
-	//deprecated by ConfigBind
-	//rs := &admin.Capylink{}
-	//adg.GET("/server-config", rs.ServerConfig)
-	//adg.GET("/app-config", rs.AppConfig)
-	//deprecated end
-
-	ShareRecordBind(adg)
-	MyBind(adg)
-
-	CapylinkCmdBind(adg)
-	//访问静态文件
-	//g.StaticFS("/upload", http.Dir(global.Config.Gin.ResourcesPath+"/upload"))
-}
-
-func CapylinkCmdBind(adg *gin.RouterGroup) {
-	cont := &admin.Capylink{}
-	rg := adg.Group("/capylink").Use(middleware.AdminPrivilege())
-	rg.POST("/sendCmd", cont.SendCmd)
-	rg.GET("/status", cont.Status)
-	rg.GET("/cmdList", cont.CmdList)
-	rg.POST("/cmdDelete", cont.CmdDelete)
-	rg.POST("/cmdCreate", cont.CmdCreate)
-	rg.POST("/cmdUpdate", cont.CmdUpdate)
-}
-func LoginBind(rg *gin.RouterGroup) {
-	cont := &admin.Login{}
+	login := &admin.Login{}
 	limitLogin := middleware.Limiter()
-	rg.POST("/login", limitLogin, cont.Login)
-	rg.GET("/captcha", limitLogin, cont.Captcha)
-	rg.POST("/logout", middleware.BackendUserAuth(), cont.Logout)
-	rg.GET("/login-options", limitLogin, cont.LoginOptions)
-	rg.POST("/oidc/auth", cont.OidcAuth)
-	rg.POST("/oidc/auth-query", cont.OidcAuthQuery)
+	auth := g.Group("/auth")
+	auth.POST("/login", limitLogin, login.Login)
+	auth.GET("/captcha", limitLogin, login.Captcha)
+	auth.GET("/login-options", limitLogin, login.LoginOptions)
+	auth.POST("/email-code", users.EmailCode)
+	auth.POST("/register", users.Register)
+	auth.POST("/reset-password", users.ResetPassword)
+	auth.POST("/oauth/login", login.OidcAuth)
+	auth.POST("/oauth/query", login.OidcAuthQuery)
+
+	account := g.Group("", middleware.BackendUserAuth())
+	account.POST("/auth/logout", login.Logout)
+	account.POST("/auth/change-password", users.ChangeCurPwd)
+	account.GET("/users/me", users.Current)
+	account.PUT("/users/me", users.UpdateProfile)
+	account.POST("/users/me/avatar", users.UploadAvatar)
+
+	oauth := &admin.Oauth{}
+	account.GET("/auth/oauth/bindings", users.MyOauth)
+	account.GET("/auth/oauth/info", oauth.Info)
+	account.POST("/auth/oauth/confirm", oauth.Confirm)
+	account.POST("/auth/oauth/bind", oauth.ToBind)
+	account.POST("/auth/oauth/bind-confirm", oauth.BindConfirm)
+	account.POST("/auth/oauth/unbind", oauth.Unbind)
+
+	config := &admin.Config{}
+	account.GET("/config/server", config.ServerConfig)
+	account.GET("/config/app", config.AppConfig)
+
+	devices := &admin.Peer{}
+	account.POST("/devices/simple-data", devices.SimpleData)
+	bindPersonal(account.Group("/me"))
+
+	privileged := account.Group("", middleware.AdminPrivilege())
+	privileged.GET("/users", users.List)
+	privileged.GET("/users/:id", users.Detail)
+	privileged.POST("/users", users.Create)
+	privileged.POST("/users/update", users.Update)
+	privileged.POST("/users/update-status", users.UpdateStatus)
+	privileged.POST("/users/adjust-points", users.AdjustPoints)
+	privileged.POST("/users/delete", users.Delete)
+	privileged.POST("/users/change-password", users.UpdatePassword)
+
+	privileged.GET("/devices", devices.List)
+	privileged.GET("/devices/:id", devices.Detail)
+	privileged.POST("/devices/update", devices.Update)
+	privileged.POST("/devices/delete", devices.Delete)
+	privileged.POST("/devices/batch-delete", devices.BatchDelete)
+
+	providers := privileged.Group("/auth/oauth/providers")
+	providers.GET("", oauth.List)
+	providers.GET("/:id", oauth.Detail)
+	providers.POST("", oauth.Create)
+	providers.POST("/update", oauth.Update)
+	providers.POST("/delete", oauth.Delete)
+
+	settings := privileged.Group("/config")
+	settings.POST("/app", config.UpdateAppConfig)
+	settings.GET("/ldap", config.LdapConfig)
+	settings.POST("/ldap", config.UpdateLdapConfig)
+	settings.GET("/llm", config.LLMConfig)
+	settings.POST("/llm", config.UpdateLLMConfig)
+	settings.POST("/llm/test", config.TestLLMConfig)
+	settings.POST("/llm/discover", config.DiscoverLLMModels)
+	settings.POST("/llm/delete", config.DeleteLLMConfig)
+
+	bindDirectory(privileged)
+	bindRecords(privileged)
+
+	commands := &admin.Capylink{}
+	privileged.POST("/commands/send", commands.SendCmd)
+	privileged.GET("/commands/status", commands.Status)
+	privileged.GET("/commands", commands.CmdList)
+	privileged.POST("/commands/delete", commands.CmdDelete)
+	privileged.POST("/commands", commands.CmdCreate)
+	privileged.POST("/commands/update", commands.CmdUpdate)
 }
 
-func UserBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/user")
-	{
-		cont := &admin.User{}
-		aR.GET("/current", cont.Current)
-		aR.PUT("/profile", cont.UpdateProfile)
-		aR.POST("/avatar", cont.UploadAvatar)
-		aR.POST("/changeCurPwd", cont.ChangeCurPwd)
-		aR.POST("/myOauth", cont.MyOauth)
-	}
-	aRP := rg.Group("/user").Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.User{}
-		aRP.GET("/list", cont.List)
-		aRP.GET("/detail/:id", cont.Detail)
-		aRP.POST("/create", cont.Create)
-		aRP.POST("/update", cont.Update)
-		aRP.POST("/updateStatus", cont.UpdateStatus)
-		aRP.POST("/adjustPoints", cont.AdjustPoints)
-		aRP.POST("/delete", cont.Delete)
-		aRP.POST("/changePwd", cont.UpdatePassword)
-	}
+func bindDirectory(rg *gin.RouterGroup) {
+	tags := &admin.Tag{}
+	rg.GET("/tags", tags.List)
+	rg.GET("/tags/:id", tags.Detail)
+	rg.POST("/tags", tags.Create)
+	rg.POST("/tags/update", tags.Update)
+	rg.POST("/tags/delete", tags.Delete)
+
+	books := &admin.AddressBook{}
+	rg.GET("/address-books", books.List)
+	rg.POST("/address-books/delete", books.Delete)
+	rg.POST("/address-books/batch-create-from-devices", books.BatchCreateFromPeers)
+
+	collections := &admin.AddressBookCollection{}
+	rg.GET("/address-books/collections", collections.List)
+	rg.GET("/address-books/collections/:id", collections.Detail)
+	rg.POST("/address-books/collections", collections.Create)
+	rg.POST("/address-books/collections/update", collections.Update)
+	rg.POST("/address-books/collections/delete", collections.Delete)
 }
 
-func TagBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/tag").Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.Tag{}
-		aR.GET("/list", cont.List)
-		aR.GET("/detail/:id", cont.Detail)
-		aR.POST("/create", cont.Create)
-		aR.POST("/update", cont.Update)
-		aR.POST("/delete", cont.Delete)
-	}
+func bindRecords(rg *gin.RouterGroup) {
+	audits := &admin.Audit{}
+	rg.GET("/audits", audits.ConnList)
+	rg.POST("/audits/delete", audits.ConnDelete)
+	rg.POST("/audits/batch-delete", audits.BatchConnDelete)
+	rg.GET("/audits/files", audits.FileList)
+	rg.POST("/audits/files/delete", audits.FileDelete)
+	rg.POST("/audits/files/batch-delete", audits.BatchFileDelete)
+
+	logs := &admin.LoginLog{}
+	rg.GET("/login-logs", logs.List)
+	rg.POST("/login-logs/delete", logs.Delete)
+	rg.POST("/login-logs/batch-delete", logs.BatchDelete)
+
+	tokens := &admin.UserToken{}
+	rg.GET("/user-tokens", tokens.List)
+	rg.POST("/user-tokens/delete", tokens.Delete)
+	rg.POST("/user-tokens/batch-delete", tokens.BatchDelete)
+
+	shares := &admin.ShareRecord{}
+	rg.GET("/shares", shares.List)
+	rg.POST("/shares/delete", shares.Delete)
+	rg.POST("/shares/batch-delete", shares.BatchDelete)
 }
 
-func AddressBookBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/address_book").Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.AddressBook{}
-		aR.GET("/list", cont.List)
-		aR.POST("/delete", cont.Delete)
-		aR.POST("/batchCreateFromPeers", cont.BatchCreateFromPeers)
-	}
-}
-
-func PeerBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/peer")
-	aR.POST("/simpleData", (&admin.Peer{}).SimpleData)
-	aR.Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.Peer{}
-		aR.GET("/list", cont.List)
-		aR.GET("/detail/:id", cont.Detail)
-		aR.POST("/update", cont.Update)
-		aR.POST("/delete", cont.Delete)
-		aR.POST("/batchDelete", cont.BatchDelete)
-	}
-}
-
-func OauthBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/oauth")
-	{
-		cont := &admin.Oauth{}
-		aR.POST("/confirm", cont.Confirm)
-		aR.POST("/bind", cont.ToBind)
-		aR.POST("/bindConfirm", cont.BindConfirm)
-		aR.POST("/unbind", cont.Unbind)
-		aR.GET("/info", cont.Info)
-	}
-	arp := aR.Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.Oauth{}
-		arp.GET("/list", cont.List)
-		arp.GET("/detail/:id", cont.Detail)
-		arp.POST("/create", cont.Create)
-		arp.POST("/update", cont.Update)
-		arp.POST("/delete", cont.Delete)
-
-	}
-
-}
-func LoginLogBind(rg *gin.RouterGroup) {
-	cont := &admin.LoginLog{}
-	aR := rg.Group("/login_log").Use(middleware.AdminPrivilege())
-	aR.GET("/list", cont.List)
-	aR.POST("/delete", cont.Delete)
-	aR.POST("/batchDelete", cont.BatchDelete)
-}
-func AuditBind(rg *gin.RouterGroup) {
-	cont := &admin.Audit{}
-	aR := rg.Group("/audit_conn").Use(middleware.AdminPrivilege())
-	aR.GET("/list", cont.ConnList)
-	aR.POST("/delete", cont.ConnDelete)
-	aR.POST("/batchDelete", cont.BatchConnDelete)
-	afR := rg.Group("/audit_file").Use(middleware.AdminPrivilege())
-	afR.GET("/list", cont.FileList)
-	afR.POST("/delete", cont.FileDelete)
-	afR.POST("/batchDelete", cont.BatchFileDelete)
-}
-func AddressBookCollectionBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/address_book_collection").Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.AddressBookCollection{}
-		aR.GET("/list", cont.List)
-		aR.GET("/detail/:id", cont.Detail)
-		aR.POST("/create", cont.Create)
-		aR.POST("/update", cont.Update)
-		aR.POST("/delete", cont.Delete)
-	}
-
-}
-func UserTokenBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/user_token").Use(middleware.AdminPrivilege())
-	cont := &admin.UserToken{}
-	aR.GET("/list", cont.List)
-	aR.POST("/delete", cont.Delete)
-	aR.POST("/batchDelete", cont.BatchDelete)
-}
-func ConfigBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/config")
-	rs := &admin.Config{}
-
-	aR.Use(middleware.BackendUserAuth())
-	aR.GET("/server", rs.ServerConfig)
-	aR.GET("/app", rs.AppConfig)
-	aR.POST("/app", middleware.AdminPrivilege(), rs.UpdateAppConfig)
-	aR.GET("/ldap", middleware.AdminPrivilege(), rs.LdapConfig)
-	aR.POST("/ldap", middleware.AdminPrivilege(), rs.UpdateLdapConfig)
-	aR.GET("/llm", middleware.AdminPrivilege(), rs.LLMConfig)
-	aR.POST("/llm", middleware.AdminPrivilege(), rs.UpdateLLMConfig)
-	aR.POST("/llm/test", middleware.AdminPrivilege(), rs.TestLLMConfig)
-	aR.POST("/llm/discover", middleware.AdminPrivilege(), rs.DiscoverLLMModels)
-	aR.POST("/llm/delete", middleware.AdminPrivilege(), rs.DeleteLLMConfig)
-}
-
-/*
-func FileBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/file")
-	{
-		cont := &admin.File{}
-		aR.POST("/notify", cont.Notify)
-		aR.OPTIONS("/oss_token", nil)
-		aR.OPTIONS("/upload", nil)
-		aR.GET("/oss_token", cont.OssToken)
-		aR.POST("/upload", cont.Upload)
-	}
-}*/
-
-func MyBind(rg *gin.RouterGroup) {
+func bindPersonal(me *gin.RouterGroup) {
 	llm := &my.LLM{}
-	rg.GET("/my/llm/models", llm.Models)
-	rg.POST("/my/llm/chat", llm.Chat)
-	rg.POST("/my/agent/turn", llm.AgentTurn)
+	me.GET("/llm/models", llm.Models)
+	me.POST("/llm/chat", llm.Chat)
+	me.POST("/agent/turn", llm.AgentTurn)
 
-	{
-		cont := &my.ShareRecord{}
-		rg.GET("/my/share_record/list", cont.List)
-		rg.POST("/my/share_record/delete", cont.Delete)
-		rg.POST("/my/share_record/batchDelete", cont.BatchDelete)
-	}
+	shares := &my.ShareRecord{}
+	me.GET("/shares", shares.List)
+	me.POST("/shares/delete", shares.Delete)
+	me.POST("/shares/batch-delete", shares.BatchDelete)
 
-	{
-		cont := &my.AddressBook{}
-		rg.GET("/my/address_book/list", cont.List)
-		rg.POST("/my/address_book/create", cont.Create)
-		rg.POST("/my/address_book/update", cont.Update)
-		rg.POST("/my/address_book/delete", cont.Delete)
-		rg.POST("/my/address_book/batchCreateFromPeers", cont.BatchCreateFromPeers)
-		rg.POST("/my/address_book/batchUpdateTags", cont.BatchUpdateTags)
-	}
+	books := &my.AddressBook{}
+	me.GET("/address-books", books.List)
+	me.POST("/address-books", books.Create)
+	me.POST("/address-books/update", books.Update)
+	me.POST("/address-books/delete", books.Delete)
+	me.POST("/address-books/batch-create-from-devices", books.BatchCreateFromPeers)
+	me.POST("/address-books/batch-update-tags", books.BatchUpdateTags)
 
-	{
-		cont := &my.Tag{}
-		rg.GET("/my/tag/list", cont.List)
-		rg.POST("/my/tag/create", cont.Create)
-		rg.POST("/my/tag/update", cont.Update)
-		rg.POST("/my/tag/delete", cont.Delete)
-	}
+	tags := &my.Tag{}
+	me.GET("/tags", tags.List)
+	me.POST("/tags", tags.Create)
+	me.POST("/tags/update", tags.Update)
+	me.POST("/tags/delete", tags.Delete)
 
-	{
-		cont := &my.AddressBookCollection{}
-		rg.GET("/my/address_book_collection/list", cont.List)
-		rg.POST("/my/address_book_collection/create", cont.Create)
-		rg.POST("/my/address_book_collection/update", cont.Update)
-		rg.POST("/my/address_book_collection/delete", cont.Delete)
-	}
+	collections := &my.AddressBookCollection{}
+	me.GET("/address-books/collections", collections.List)
+	me.POST("/address-books/collections", collections.Create)
+	me.POST("/address-books/collections/update", collections.Update)
+	me.POST("/address-books/collections/delete", collections.Delete)
 
-	{
-		cont := &my.Peer{}
-		rg.GET("/my/peer/list", cont.List)
-		rg.POST("/my/peer/update", cont.UpdateAlias)
-		rg.POST("/my/peer/device-credential", middleware.DeviceCredentialTransport(), cont.ResolveDeviceCredential)
-		rg.POST("/my/peer/batchUpdateTags", cont.BatchUpdateTags)
-		rg.POST("/my/peer/shareByWebClient", cont.ShareByWebClient)
+	devices := &my.Peer{}
+	me.GET("/devices", devices.List)
+	me.POST("/devices/update", devices.UpdateAlias)
+	me.POST("/devices/device-credential", middleware.DeviceCredentialTransport(), devices.ResolveDeviceCredential)
+	me.POST("/devices/batch-update-tags", devices.BatchUpdateTags)
+	me.POST("/devices/share", devices.ShareByWebClient)
 
-	}
-
-	{
-		cont := &my.LoginLog{}
-		rg.GET("/my/login_log/list", cont.List)
-		rg.POST("/my/login_log/delete", cont.Delete)
-		rg.POST("/my/login_log/batchDelete", cont.BatchDelete)
-	}
-}
-
-func ShareRecordBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/share_record").Use(middleware.AdminPrivilege())
-	{
-		cont := &admin.ShareRecord{}
-		aR.GET("/list", cont.List)
-		aR.POST("/delete", cont.Delete)
-		aR.POST("/batchDelete", cont.BatchDelete)
-	}
-
+	logs := &my.LoginLog{}
+	me.GET("/login-logs", logs.List)
+	me.POST("/login-logs/delete", logs.Delete)
+	me.POST("/login-logs/batch-delete", logs.BatchDelete)
 }

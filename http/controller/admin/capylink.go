@@ -56,6 +56,12 @@ func normalizeRelayAddressOption(cmd, option string) (string, bool) {
 	return strings.Join(addresses, "|"), true
 }
 
+// @Tags 服务命令
+// @Summary 获取系统和自定义命令
+// @Param page query int false "页码"
+// @Success 200 {object} response.Response
+// @Router /commands [get]
+// @Security token
 func (r *Capylink) CmdList(c *gin.Context) {
 	q := &admin.PageQuery{}
 	if err := c.ShouldBindQuery(q); err != nil {
@@ -72,6 +78,13 @@ func (r *Capylink) CmdList(c *gin.Context) {
 	response.Success(c, res)
 }
 
+// @Tags 服务命令
+// @Summary 删除自定义命令
+// @Accept json
+// @Param body body model.ServerCmd true "删除自定义命令"
+// @Success 200 {object} response.Response
+// @Router /commands/delete [post]
+// @Security token
 func (r *Capylink) CmdDelete(c *gin.Context) {
 	f := &model.ServerCmd{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -96,6 +109,14 @@ func (r *Capylink) CmdDelete(c *gin.Context) {
 	}
 	response.Success(c, nil)
 }
+
+// @Tags 服务命令
+// @Summary 创建自定义命令
+// @Accept json
+// @Param body body model.ServerCmd true "创建自定义命令"
+// @Success 200 {object} response.Response
+// @Router /commands [post]
+// @Security token
 func (r *Capylink) CmdCreate(c *gin.Context) {
 	f := &model.ServerCmd{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -115,6 +136,13 @@ func (r *Capylink) CmdCreate(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags 服务命令
+// @Summary 修改自定义命令
+// @Accept json
+// @Param body body model.ServerCmd true "修改自定义命令"
+// @Success 200 {object} response.Response
+// @Router /commands/update [post]
+// @Security token
 func (r *Capylink) CmdUpdate(c *gin.Context) {
 	f := &model.ServerCmd{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -139,6 +167,13 @@ func (r *Capylink) CmdUpdate(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags 服务命令
+// @Summary 发送服务命令
+// @Accept json
+// @Param body body CapylinkCmd true "发送服务命令"
+// @Success 200 {object} response.Response
+// @Router /commands/send [post]
+// @Security token
 func (r *Capylink) SendCmd(c *gin.Context) {
 	rc := &CapylinkCmd{}
 	if err := c.ShouldBindJSON(rc); err != nil {
@@ -179,6 +214,11 @@ func (r *Capylink) SendCmd(c *gin.Context) {
 	response.Success(c, gin.H{"output": res, "ip_locations": locations})
 }
 
+// @Tags 服务命令
+// @Summary 查询服务状态
+// @Success 200 {object} response.Response
+// @Router /commands/status [get]
+// @Security token
 func (r *Capylink) Status(c *gin.Context) {
 	relayStatus := make(chan bool, 1)
 	go func() {

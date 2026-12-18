@@ -20,6 +20,7 @@ type App struct {
 	ShowSwagger      int           `mapstructure:"show-swagger"`
 	TokenExpire      time.Duration `mapstructure:"token-expire"`
 	WebSso           bool          `mapstructure:"web-sso"`
+	AdminURL         string        `mapstructure:"admin-url"`
 	AdminOrigins     string        `mapstructure:"admin-origins"`
 	CaptchaThreshold int           `mapstructure:"captcha-threshold"`
 	BanThreshold     int           `mapstructure:"ban-threshold"`
@@ -65,7 +66,7 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	v.SetDefault("app.ban-threshold", 10)
 	v.SetDefault("jwt.expire-duration", 168*time.Hour)
 	for _, key := range []string{
-		"app.admin-origins", "gin.trust-proxy", "jwt.key",
+		"app.admin-url", "app.admin-origins", "gin.trust-proxy", "jwt.key",
 		"admin.id-server-port", "admin.relay-server-port",
 		"capylink.id-server", "capylink.relay-server", "capylink.api-server", "capylink.ws-host",
 		"capylink.key", "capylink.webclient-share-api-server", "capylink.device-credential-key",
@@ -105,19 +106,11 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	if err := rowVal.Capylink.ValidateComputerUseDevices(); err != nil {
 		panic(err)
 	}
-	if address := strings.TrimSpace(rowVal.Capylink.WebclientShareApiServer); address != "" {
-		base, err := url.Parse(address)
-		if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || strings.ContainsAny(address, "?#") {
-			panic("capylink.webclient-share-api-server must be an absolute HTTP(S) URL without user information, query, or fragment")
-		}
-		if port := base.Port(); port != "" {
-			if _, err := strconv.ParseUint(port, 10, 16); err != nil {
-				panic("capylink.webclient-share-api-server has an invalid port")
-			}
-		}
-		rowVal.Capylink.WebclientShareApiServer = strings.TrimRight(base.String(), "/")
-	} else {
-		rowVal.Capylink.WebclientShareApiServer = ""
+	shareAPI := httpBaseURL("capylink.webclient-share-api-server", rowVal.Capylink.WebclientShareApiServer)
+	rowVal.Capylink.WebclientShareApiServer = strings.TrimRight(shareAPI, "/")
+	rowVal.App.AdminURL = httpBaseURL("app.admin-url", rowVal.App.AdminURL)
+	if rowVal.App.AdminURL == "" {
+		rowVal.App.AdminURL = strings.TrimRight(rowVal.Capylink.ApiServer, "/") + "/_admin/"
 	}
 	if rowVal.App.BanThreshold > 0 && rowVal.App.CaptchaThreshold >= rowVal.App.BanThreshold {
 		panic(fmt.Errorf("app.captcha-threshold (%d) must be lower than app.ban-threshold (%d) when both are enabled",
@@ -130,6 +123,23 @@ func Init(rowVal *Config, path string) *viper.Viper {
 		rowVal.Admin.RelayServerPort = DefaultRelayServerPort
 	}
 	return v
+}
+
+func httpBaseURL(name, address string) string {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return ""
+	}
+	base, err := url.Parse(address)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || strings.ContainsAny(address, "?#") {
+		panic(name + " must be an absolute HTTP(S) URL without user information, query, or fragment")
+	}
+	if port := base.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			panic(name + " has an invalid port")
+		}
+	}
+	return base.String()
 }
 
 // ReadEnv 读取环境变量

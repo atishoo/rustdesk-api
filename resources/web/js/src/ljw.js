@@ -28,10 +28,20 @@ export const shareToken = launch.get('share_token')
 const launchSession = launch.get('launch_session') || ''
 
 export const ordinaryNetworkOptions = new Set(['custom-rendezvous-server', 'relay-server', 'key'])
-const sharedAccountOptions = new Set(['access_token', 'access_token_deployment', 'user_info'])
+export const accountOptions = new Set(['access_token', 'access_token_deployment', 'user_info'])
+
+export function resolveWebClientApi(apiServer = sessionStorage.getItem('api-server')) {
+    if (sharedLaunch) return window.capylinkWebClientApiServer
+    return apiServer || sessionStorage.getItem('webclient-config-api-server') || location.origin
+}
+
+export const accountKey = name => sharedLaunch ? `share:${window.capylinkWebClientApiServer}:${name}` : name
+export const getAccountToken = () => sessionStorage.getItem(accountKey('access_token'))
 
 export function clearWebClientAccount() {
-    for (const key of ['access_token', 'access_token_deployment', 'user_info', 'account-id-server', 'account-key', 'peers']) {
+    for (const name of accountOptions) sessionStorage.removeItem(accountKey(name))
+    if (sharedLaunch) return
+    for (const key of ['account-id-server', 'account-key', 'peers']) {
         sessionStorage.removeItem(key)
     }
 }
@@ -53,22 +63,9 @@ export function getWebClientNetworkOption(name) {
 }
 
 export function isSharedAccountOption(name) {
-    return sharedLaunch && sharedAccountOptions.has(name)
+    return sharedLaunch && accountOptions.has(name)
 }
 
-
-export function readManagedLaunchToken(expectedSession = launchSession) {
-    if (!/^[a-f0-9]{32}$/.test(expectedSession)) return undefined
-    try {
-        const session = JSON.parse(localStorage.getItem('capylink-web-token') || 'null')
-        if (session?.origin === location.origin && session.launchSession === expectedSession && typeof session.token === 'string') {
-            return session.token || undefined
-        }
-    } catch {
-        // A malformed session cannot be reused.
-    }
-    return undefined
-}
 
 export let sharedTarget
 
@@ -114,30 +111,45 @@ async function redeemSharedTarget() {
     }
 }
 
-const managedPasswordKey = (target, session = launchSession) => 'capylink-managed-peer-password:' + JSON.stringify([session, location.origin, target.server, target.key, target.id])
-
-export function loadManagedPassword(target, session = launchSession) {
-    const password = localStorage.getItem(managedPasswordKey(target, session))
-    return password ? { password, remember: true } : {}
-}
-
-export function saveManagedPassword(target, password, expectedPassword, session = launchSession) {
-    const key = managedPasswordKey(target, session)
-    const update = () => {
-        if (!readManagedLaunchToken(session)) return
-        if (typeof password === 'string' && password) {
-            localStorage.setItem(key, password)
-            if (!readManagedLaunchToken(session)) localStorage.removeItem(key)
-        } else if (typeof expectedPassword === 'string' && localStorage.getItem(key) === expectedPassword) localStorage.removeItem(key)
+// The standalone Web Client uses its own API. Canvas supplies the console's configured API.
+export function managedSession(api = new URL(location.origin), session = launchSession) {
+    function readManagedToken() {
+        if (!/^[a-f0-9]{32}$/.test(session)) return
+        try {
+            const record = JSON.parse(localStorage.getItem('capylink-web-token') || 'null')
+            if (record?.origin === api.origin && record.apiPath === api.pathname &&
+                record.launchSession === session && typeof record.token === 'string') {
+                return record.token || undefined
+            }
+        } catch {
+            // A malformed session cannot be reused.
+        }
     }
-    if (navigator.locks) void navigator.locks.request(key, update).catch(() => undefined)
-    else update()
+
+    const passwordKey = target => 'capylink-managed-peer-password:' + JSON.stringify([session, api.href, target.server, target.key, target.id])
+    function loadManagedPassword(target) {
+        const password = localStorage.getItem(passwordKey(target))
+        return password ? { password, remember: true } : {}
+    }
+    function saveManagedPassword(target, password, expectedPassword) {
+        const key = passwordKey(target)
+        const update = () => {
+            if (!readManagedToken()) return
+            if (typeof password === 'string' && password) {
+                localStorage.setItem(key, password)
+                if (!readManagedToken()) localStorage.removeItem(key)
+            } else if (typeof expectedPassword === 'string' && localStorage.getItem(key) === expectedPassword) localStorage.removeItem(key)
+        }
+        if (navigator.locks) void navigator.locks.request(key, update).catch(() => undefined)
+        else update()
+    }
+    return { managedApi: api.href, readManagedToken, loadManagedPassword, saveManagedPassword }
 }
 
-export async function resolveManagedCredential(token, id, { salt, challenge }, peerKey) {
+export async function resolveManagedCredential(api, token, id, { salt, challenge }, peerKey) {
     if (!salt || !challenge) return
     try {
-        const response = await fetch(new URL('/api/admin/my/peer/device-credential', location.origin), {
+        const response = await fetch(api + 'me/devices/device-credential', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'api-token': token },
             body: JSON.stringify({ id, salt, peer_key: peerKey, challenge }),
@@ -161,7 +173,7 @@ export async function resolveManagedCredential(token, id, { salt, challenge }, p
 
 let serverConfigRequest
 export function getServerConf(token) {
-    const apiServer = window.capylinkWebClientApiServer || sessionStorage.getItem('api-server') || location.origin
+    const apiServer = resolveWebClientApi()
     if (!token || !apiServer || managedLaunch) {
         return
     }
@@ -178,8 +190,8 @@ export function getServerConf(token) {
             signal: AbortSignal.timeout(5000),
         }
     ).then(res => res.ok ? res.json() : undefined).then(res => {
-        if (res?.code === 0 && sessionStorage.getItem('access_token') === token &&
-            (window.capylinkWebClientApiServer || sessionStorage.getItem('api-server') || location.origin) === apiServer) {
+        if (res?.code === 0 && getAccountToken() === token && resolveWebClientApi() === apiServer) {
+            if (sharedLaunch) return { ...res.data, apiServer }
             const server = res.data.ws_host || res.data.id_server
             if (typeof server === 'string' && typeof res.data.key === 'string') {
                 const previousServer = getWebClientNetworkOption('custom-rendezvous-server')

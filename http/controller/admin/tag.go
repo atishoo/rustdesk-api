@@ -29,7 +29,7 @@ func validTagOwner(tag *model.Tag) bool {
 // @Param id path int true "ID"
 // @Success 200 {object} response.Response{data=model.Tag}
 // @Failure 500 {object} response.Response
-// @Router /admin/tag/detail/{id} [get]
+// @Router /tags/{id} [get]
 // @Security token
 func (ct *Tag) Detail(c *gin.Context) {
 	id := c.Param("id")
@@ -57,7 +57,7 @@ func (ct *Tag) Detail(c *gin.Context) {
 // @Param body body admin.TagForm true "标签信息"
 // @Success 200 {object} response.Response{data=model.Tag}
 // @Failure 500 {object} response.Response
-// @Router /admin/tag/create [post]
+// @Router /tags [post]
 // @Security token
 func (ct *Tag) Create(c *gin.Context) {
 	f := &admin.TagForm{}
@@ -99,7 +99,7 @@ func (ct *Tag) Create(c *gin.Context) {
 // @Param user_id query int false "用户id"
 // @Success 200 {object} response.Response{data=model.TagList}
 // @Failure 500 {object} response.Response
-// @Router /admin/tag/list [get]
+// @Router /tags [get]
 // @Security token
 func (ct *Tag) List(c *gin.Context) {
 	query := &admin.TagQuery{}
@@ -124,7 +124,7 @@ func (ct *Tag) List(c *gin.Context) {
 // @Param body body admin.TagForm true "标签信息"
 // @Success 200 {object} response.Response{data=model.Tag}
 // @Failure 500 {object} response.Response
-// @Router /admin/tag/update [post]
+// @Router /tags/update [post]
 // @Security token
 func (ct *Tag) Update(c *gin.Context) {
 	f := &admin.TagForm{}
@@ -176,7 +176,7 @@ func (ct *Tag) Update(c *gin.Context) {
 // @Param body body admin.TagForm true "标签信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/tag/delete [post]
+// @Router /tags/delete [post]
 // @Security token
 func (ct *Tag) Delete(c *gin.Context) {
 	f := &admin.TagForm{}

@@ -1,4 +1,5 @@
 .idea
+.DS_Store
 runtime/*
 !runtime
 !runtime/cache/.gitkeep

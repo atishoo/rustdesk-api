@@ -5,7 +5,8 @@ app:
   show-swagger: 0 # 1:启用 0:禁用
   token-expire: 168h
   web-sso: false #关闭 WebAuth 登录入口
-  admin-origins: "" # 可信管理控制台 Origin，以英文逗号分隔
+  admin-url: "" # 原生授权的控制台入口，默认使用 API 公网地址下的 /_admin/
+  admin-origins: "" # WebAuth 和外部 OAuth 的其他可信回跳来源，以英文逗号分隔
 
 smtp:
   host: "smtp.aliyun.com"

@@ -2,11 +2,10 @@
 
 Local accounts use email as the only password-login identifier. Profiles support nickname editing and avatar uploads. Avatars are stored in the API `data/avatars` directory, which must be persisted with API data. LDAP password login also searches by email. External OAuth auto-registration requires a valid email; display names or email prefixes provide the initial nickname.
 
-This project implements the capylink API using Go, and includes both a web UI and web client. capylink is a remote
-desktop software that provides self-hosted solutions.
+This repository provides the Go API and the built-in Web Client. The [management console](https://github.com/atishoo/rustdesk-web) has its own build and release process.
 
 <div align=center>
-<img src="https://img.shields.io/badge/golang-1.22-blue"/>
+<img src="https://img.shields.io/badge/golang-1.23-blue"/>
 <img src="https://img.shields.io/badge/gin-v1.9.0-lightBlue"/>
 <img src="https://img.shields.io/badge/gorm-v1.25.7-green"/>
 <img src="https://img.shields.io/badge/swag-v1.16.3-yellow"/>
@@ -113,19 +112,19 @@ displaying data. Build the console from the companion Web repository. [capylink-
 
 The console uses the WebSocket endpoint (`ws_host`, falling back to `id_server`), public key, and Relay configuration returned by the API. After verifying the current account session, endpoint, and public key, both WS and WSS signaling carry the verified account token. The final request to the relay never includes the account token.
 
-1. If you're already logged into the admin panel, the web client will log in automatically.
-2. If you're not logged in, simply click the login button in the top right corner, and the API server will be
-   pre-configured.
-3. After logging in, the ID server and key will be automatically synced.
-4. The address book will also be automatically saved to the web client for convenient use.
+Canvas remote control works from a static site on a separate origin. Build Web with `VITE_API_BASE_URL=https://api.example.com` and publish the contents of `dist/`. The browser loads the remote module and audio and video decoders from `/webclient/` on the API host. These static files allow cross-origin loading. No Node.js server or reverse proxy is required on the console host.
 
-The built-in `/webclient/` uses its own origin for account login and configuration. On a reverse proxy, forward `/webclient/`, `/webclient-config/`, and `/api/` under the same domain.
+Canvas uses the current console session. Sign in separately when opening the ordinary Web Client. It syncs the ID Server, public key and address book after login.
 
-Share links redeem through the Web Client origin at `/api/shared-peer` by default. If a standalone Web Client does not proxy that route, set `capylink.webclient-share-api-server` or `CAPYLINK_API_CAPYLINK_WEBCLIENT_SHARE_API_SERVER` to the API base URL, such as `https://api.example.com/capylink`. Serve or proxy `/webclient-config/index.js` to load the share redemption settings from that API. For a cross-origin deployment, allow the standalone Web Client origin on `/api/shared-peer` at your API gateway.
+The built-in `/webclient/` uses its own origin for account login and configuration. On a reverse proxy, forward `/webclient/`, `/webclient-config/`, and `/api/` under the same domain. For managed connections, also forward `/config/server` and `/me/devices/device-credential`.
 
-### Automated Documentation : API documentation is generated using Swag, making it easier for developers to understand and use the API.
+Share links redeem through the Web Client origin at `/api/shared-peer` by default. If a standalone Web Client does not proxy that route, set `capylink.webclient-share-api-server` or `CAPYLINK_API_CAPYLINK_WEBCLIENT_SHARE_API_SERVER` to the API base URL, such as `https://api.example.com/capylink`. Serve or proxy `/webclient-config/index.js` to load the share redemption settings from that API.
 
-1. Admin panel docs: `<your server[:port]>/admin/swagger/index.html`
+### Swagger API documentation
+
+Release builds generate the documentation. Both UIs and their JSON endpoints return 404 by default. Set `app.show-swagger: 1` or `CAPYLINK_API_APP_SHOW_SWAGGER=1` and restart the API to enable them. With the supplied Compose file, set the variable in `.env` and run `docker compose up -d capylink-api`.
+
+1. Admin panel docs: `<your server[:port]>/docs/swagger/index.html`
 2. PC client docs: `<your server[:port]>/swagger/index.html`
    ![api_swag](docs/api_swag.png)
 
@@ -153,11 +152,13 @@ After adding the OAuth `proxy_url` field, existing databases require the deploym
 
 Open LDAP settings under Service Settings in the management console. Changes take effect when saved. New databases initialize the LDAP tables and user fields. Before starting an upgraded deployment, make sure the schema includes the `ldap_settings` and `ldap_account_verifications` tables and the `users.ldap_synced` and `users.ldap_permission_revision` fields as defined in the models, then enter the LDAP settings in the console. [LDAP model](./model/ldapSetting.go) · [User model](./model/user.go)
 
-Password login through Vite's default same-origin proxy works with an empty origin allowlist. To call the API across origins during local development or use WebAuth or OIDC from Vite, explicitly list the development origin, such as `http://127.0.0.1:5174`, in the local API's `app.admin-origins` setting or `CAPYLINK_API_APP_ADMIN_ORIGINS` environment variable.
+The console uses root-level routes such as `POST /auth/login`, `GET /users/me`, `GET /devices` and `GET /me/devices`. Native clients and Computer Use retain the `/api/` prefix. Any HTTP(S) site can call these endpoints across origins without registering its domain. The API still enforces authentication and permissions. Cross-origin requests do not use cookie credentials, and `Origin: null` is rejected. The `app.admin-origins` setting controls trusted WebAuth and external OAuth redirects only.
 
 When third-party OAuth login is enabled, the API connects to each provider directly by default. If a provider requires an HTTP(S) egress proxy, set `proxy_url` in that provider's OAuth configuration.
 
-Admin OAuth requests require an absolute `redirect_url`. Its origin must match the request origin and appear in `app.admin-origins` or match `capylink.api-server`. For same-origin reverse proxy deployments, preserve the original `Host`, set `X-Forwarded-Proto` to the public scheme, and list the immediate proxy address in `gin.trust-proxy` or `CAPYLINK_API_GIN_TRUST_PROXY`.
+Native WebAuth and first-time OAuth binding open `/_admin/` under `capylink.api-server` by default. If the console has a separate domain, set `app.admin-url` to its full entry URL, such as `https://console.example.com/_admin/`. Changing `app.admin-origins` alone leaves the entry URL unchanged.
+
+Admin OAuth requests require an absolute `redirect_url`. Its origin must match the request origin and one of the origins configured through `app.admin-url`, `capylink.api-server` or `app.admin-origins`. For same-origin reverse proxy deployments, preserve the original `Host`, set `X-Forwarded-Proto` to the public scheme, and list the immediate proxy address in `gin.trust-proxy` or `CAPYLINK_API_GIN_TRUST_PROXY`.
 
 Web Client connections always require login. Share links can still be created, but anyone opening one must sign in. The ID Server receives the login token and can validate its account identity when the shared JWT key is configured.
 
@@ -172,7 +173,9 @@ Upgrade existing configuration from the `rustdesk` root to `capylink`, and renam
 |--------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------|
 | TZ                                                     | timezone                                                                                                                                            | Asia/Shanghai                 |
 | CAPYLINK_API_LANG                                      | Language                                                                                                                                            | `en`,`zh-CN`                  |
-| CAPYLINK_API_APP_ADMIN_ORIGINS                         | Comma-separated trusted console origins. The list is empty by default. | `http://127.0.0.1:5174` |
+| CAPYLINK_API_APP_WEB_SSO                               | Enables WebAuth login. Off by default. Compose uses the same variable in `.env`. | `true` |
+| CAPYLINK_API_APP_ADMIN_URL                             | Full console URL for native authorization. Defaults to `/_admin/` under the public API URL. | `https://console.example.com/_admin/` |
+| CAPYLINK_API_APP_ADMIN_ORIGINS                         | Additional trusted WebAuth and external OAuth origins, separated by commas. The list is empty by default. | `http://127.0.0.1:5174` |
 | CAPYLINK_API_APP_SHOW_SWAGGER                          | swagger visible; 1: yes, 0: no; default: 0                                                                                                          | `0`                           |
 | CAPYLINK_API_APP_TOKEN_EXPIRE                          | token expire duration                                                                                                                               | `168h`                        |
 | CAPYLINK_API_APP_CAPTCHA_THRESHOLD                     | Use -1 to disable CAPTCHA or 0 to always require it. A positive threshold must be lower than the ban threshold when both are enabled. | `-1` |
@@ -208,27 +211,24 @@ Upgrade existing configuration from the `rustdesk` root to `capylink`, and renam
 
 ### Installation Steps
 
-#### Running via Docker
+#### Running the API container alone
 
-1. Run directly with Docker. Configuration can be modified by mounting the config file `/app/conf/config.yaml`, or by
-   using environment variables to override settings.
-    
-    ```bash
-    docker run -d --name capylink-api -p 21114:21114 \
-    -v /data/capylink/api:/app/data \
-    -e CAPYLINK_API_LANG=en \
-    -e CAPYLINK_API_CAPYLINK_ID_SERVER=192.168.1.66:21116 \
-    -e CAPYLINK_API_CAPYLINK_RELAY_SERVER=192.168.1.66:21117 \
-    -e CAPYLINK_API_CAPYLINK_API_SERVER=http://192.168.1.66:21114 \
-    -e CAPYLINK_API_CAPYLINK_KEY=abc123456 \
-    ghcr.io/atishoo/capylink-api:ultrapro
-    ```
+This command serves the API and the built-in Web Client. Use the Compose deployment below for the management console.
 
-2. Using `docker-compose`,look [WIKI](https://github.com/lejianwen/rustdesk-api/wiki)
+```bash
+docker run -d --name capylink-api -p 21114:21114 \
+  -v /data/capylink/api:/app/data \
+  -e CAPYLINK_API_LANG=en \
+  -e CAPYLINK_API_CAPYLINK_ID_SERVER=192.168.1.66:21116 \
+  -e CAPYLINK_API_CAPYLINK_RELAY_SERVER=192.168.1.66:21117 \
+  -e CAPYLINK_API_CAPYLINK_API_SERVER=http://192.168.1.66:21114 \
+  -e CAPYLINK_API_CAPYLINK_KEY="$CAPYLINK_API_CAPYLINK_KEY" \
+  ghcr.io/atishoo/capylink-api:ultrapro
+```
 
 #### Running from Release
 
-Download the release from [release](https://github.com/lejianwen/rustdesk-api/releases).
+Download the [API release](https://github.com/atishoo/rustdesk-api/releases) for your platform. Deploy the [console](https://github.com/atishoo/rustdesk-web) separately.
 
 #### Source Installation
 
@@ -246,20 +246,10 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
     go install github.com/swaggo/swag/cmd/swag@latest
     ```
 
-3. Build the sibling console checkout with Node.js 22. [capylink-web](https://github.com/atishoo/rustdesk-web)
-   ```bash
-   (cd ../rustdesk-web && npm ci && npm run build)
-   mkdir -p resources/admin
-   cp -a ../rustdesk-web/dist/. resources/admin/
-   ```
-   GitHub Actions builds `rustdesk-web` under the same owner by default. Use the repository variables `WEBCLIENT_REPOSITORY` and `WEBCLIENT_REF` to select a matching console revision. For a private console repository, set `RUSTDESK_WEB_READ_TOKEN` in the API repository with read access to the console contents. Publish the matching console revision before releasing the API.
-
-   To build the development image locally, run this from the API repository root.
-   ```bash
-   docker build -f Dockerfile.dev --build-context capylink-web=../rustdesk-web .
-   ```
-   For a branded client, set `VITE_NATIVE_CLIENT_SCHEME` to its registered protocol name in GitHub Actions repository variables, the Compose environment, or `docker build --build-arg`.
-   Set `VITE_CONSOLE_TITLE` before building the console to customize its title. Release builds read this variable from the API repository's GitHub Actions variables. Development images read it from the Compose environment or `docker build --build-arg VITE_CONSOLE_TITLE="Custom title"`. When building from source, set it before running `npm run build`.
+3. Optionally build the standalone image in this repository.
+    ```bash
+    docker build -f Dockerfile.dev -t capylink-api:local .
+    ```
 
 4. Run:
     ```bash
@@ -280,17 +270,39 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
    compiling, the corresponding executables will be generated in the `release` directory. Run the compiled executables
    directly.
 
-6. Open `http://<your server[:port]>/_admin/` and complete email verification registration. The first registered account becomes the super administrator.
+6. For local development, start the API with `docker compose -f docker-compose-dev.yaml up --build`, then run `npm ci && npm run dev` in [rustdesk-web](https://github.com/atishoo/rustdesk-web). Open `http://127.0.0.1:5174`. The first account to complete email registration becomes the super administrator.
 
-#### Running the UltraPro API image
+#### Deploying the API and management console with Compose
 
-After the UltraPro branch build completes, deploy the multi-architecture image `ghcr.io/atishoo/capylink-api:ultrapro`. It contains the API and management console. Run ID Server and Relay Server separately with `ghcr.io/atishoo/capylink-server:ultrapro`. For private GHCR packages, run `docker login ghcr.io` before starting the existing Compose deployment.
+[Production Compose](./docker-compose.yaml) runs `ghcr.io/atishoo/capylink-api:ultrapro` and `ghcr.io/atishoo/capylink-web:ultrapro` independently. The Web container exposes port `21114` and redirects the root to `/_admin/`. Its Nginx forwards all other service paths, including `/auth/`, `/devices`, `/api/`, `/webclient/`, `/webclient-config/` and `/upload/`, to the internal API unchanged. The API no longer serves the console. Run ID Server and Relay Server separately using `ghcr.io/atishoo/capylink-server:ultrapro`.
 
-#### Running the API with Compose
+Same-origin proxying requires a Web image built with `VITE_API_BASE_URL=/`. The Web repository's `.env.production` currently specifies a fixed cross-origin API address that the Nginx upstream setting cannot override. For same-origin deployment, run `docker build --build-arg VITE_API_BASE_URL=/ -t capylink-web:local .` in the Web repository. Set these variables in the Compose directory's `.env`. For private images, run `docker login ghcr.io` first.
 
-Use this repository's `docker-compose.yaml` to run the API and management console separately. Deploy the ID Server and Relay Server with the independent `ghcr.io/atishoo/capylink-server:ultrapro` image, then pass their addresses and public key to the API. Environment variable names are listed in that file and the configuration table above.
+```dotenv
+CAPYLINK_WEB_IMAGE=capylink-web:local
+CAPYLINK_ID_SERVER=desk.example.com:21116
+CAPYLINK_RELAY_SERVER=desk.example.com:21117
+CAPYLINK_API_SERVER=https://desk.example.com
+CAPYLINK_API_CAPYLINK_KEY=replace-with-the-full-hbbs-public-key
+```
 
-Set `CAPYLINK_API_CAPYLINK_KEY` in the Compose `.env` to the full public key from the independent hbbs service, including any trailing `=`. After the independent ID Server and Relay Server are running and the three service addresses are set, run `docker compose up -d` to start the API.
+Set `CAPYLINK_API_SERVER` to the public URL used by browsers and native clients, including any non-default port, for example `http://192.168.1.66:21114` for direct HTTP access. Keep any trailing `=` in the hbbs public key. If a front proxy terminates HTTPS, forward requests to port `21114`, preserve the public Host, overwrite `X-Forwarded-Proto` and `X-Forwarded-For`, and set `CAPYLINK_TRUSTED_PROXY` to that proxy's IP as seen by Web. Restrict access to that listener to the front proxy.
+
+When Web and the API run on separate hosts, set `CAPYLINK_API_UPSTREAM=10.0.0.8:21114` in the Web Compose `.env` file or container environment, replacing the example with the API's internal host and port. For a same-origin deployment, build Web with `VITE_API_BASE_URL=/`.
+
+For direct cross-origin requests, expose the API separately. The default Compose file publishes only the Web port. Set `CAPYLINK_API_SERVER=https://api.example.com` and `CAPYLINK_ADMIN_URL=https://console.example.com/_admin/` in `.env`, then build Web with `VITE_API_BASE_URL=https://api.example.com`. See [Web API address configuration](https://github.com/atishoo/rustdesk-web/blob/ultrapro/README.md#api-地址配置).
+
+The API trusts only the Web container’s fixed IP. If the default `172.30.211.0/24` subnet conflicts, set `CAPYLINK_NETWORK_PREFIX` to another prefix such as `172.25.10`. A separate gateway can also route `/`, `/_admin` and the `/_admin/` subtree to Web and all other requests directly to the API. In that setup, set the API's `gin.trust-proxy` to the gateway address.
+
+```bash
+docker compose up -d
+# Update just the console after rebuilding the local image
+docker compose up -d --no-deps capylink-web
+# Update just the API
+docker compose up -d --no-deps --pull always capylink-api
+```
+
+Recreating Web briefly interrupts the public endpoint because it also hosts the reverse proxy. Set `CAPYLINK_WEB_IMAGE` and `CAPYLINK_API_IMAGE` to pin the full image names with tags or digests independently. Set the console title and native protocol in the Web repository. When the remote control interface changes, select matching console and API versions.
 
 When JWT is enabled, set the same `CAPYLINK_API_JWT_KEY` on the API and the independent hbbs. Without the key, hbbs only checks that a token is present. If only hbbs has the key, it rejects every login token.
 

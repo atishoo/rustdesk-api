@@ -24,7 +24,7 @@ type UserToken struct {
 // @Param user_id query int false "用户ID"
 // @Success 200 {object} response.Response{data=model.UserTokenList}
 // @Failure 500 {object} response.Response
-// @Router /admin/user_token/list [get]
+// @Router /user-tokens [get]
 // @Security token
 func (ct *UserToken) List(c *gin.Context) {
 	query := &admin.LoginTokenQuery{}
@@ -50,7 +50,7 @@ func (ct *UserToken) List(c *gin.Context) {
 // @Param body body model.UserToken true "登录凭证信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/user_token/delete [post]
+// @Router /user-tokens/delete [post]
 // @Security token
 func (ct *UserToken) Delete(c *gin.Context) {
 	f := &model.UserToken{}
@@ -91,7 +91,7 @@ func (ct *UserToken) Delete(c *gin.Context) {
 // @Param body body admin.UserTokenBatchDeleteForm true "登录凭证信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/user_token/batchDelete [post]
+// @Router /user-tokens/batch-delete [post]
 // @Security token
 func (ct *UserToken) BatchDelete(c *gin.Context) {
 	f := &admin.UserTokenBatchDeleteForm{}

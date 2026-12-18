@@ -18,14 +18,13 @@ go env -w GOARCH=${GOARCH}
 # Generate Swagger documentation if DOCS is not empty
 if [ -n "${DOCS}" ]; then
     # Check if swag is installed
-    if ! command -v swag &> /dev/null; then
+    if ! command -v swag >/dev/null 2>&1; then
         echo "swag command not found. Please install it using:"
         echo "go install github.com/swaggo/swag/cmd/swag@latest"
         echo "Skipping Swagger documentation generation due to missing swag tool."
     else
         echo "Generating Swagger documentation..."
-        swag init -g cmd/apimain.go --output docs/api --instanceName api --exclude http/controller/admin
-        swag init -g cmd/apimain.go --output docs/admin --instanceName admin --exclude http/controller/api
+        go generate -run swag generate_api.go
     fi
 else
     echo "Skipping Swagger documentation generation due to DOCS is empty."
@@ -34,10 +33,10 @@ fi
 # Compile the Go code and output it to the release directory
 go build -o release/apimain cmd/apimain.go
 
-# Copy resource files to the release directory
-cp -ar resources release/
-cp -ar docs release/
-cp -ar conf release/
+# Skip local console builds and JavaScript dependencies when packaging the API.
+tar --exclude=resources/admin --exclude=node_modules -cf release/assets.tar resources docs conf
+tar -xf release/assets.tar -C release
+rm release/assets.tar
 
 # Create necessary directory structures
 mkdir -p release/data

@@ -23,7 +23,7 @@ type ShareRecord struct {
 // @Param page_size query int false "页大小"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/share_record/list [get]
+// @Router /shares [get]
 // @Security token
 func (sr *ShareRecord) List(c *gin.Context) {
 	query := &admin.ShareRecordQuery{}
@@ -48,7 +48,7 @@ func (sr *ShareRecord) List(c *gin.Context) {
 // @Param body body admin.ShareRecordForm true "分享记录信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/share_record/delete [post]
+// @Router /shares/delete [post]
 // @Security token
 func (sr *ShareRecord) Delete(c *gin.Context) {
 	f := &admin.ShareRecordForm{}
@@ -84,7 +84,7 @@ func (sr *ShareRecord) Delete(c *gin.Context) {
 // @Param body body admin.PeerShareRecordBatchDeleteForm true "id"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/share_record/batchDelete [post]
+// @Router /shares/batch-delete [post]
 // @Security token
 func (sr *ShareRecord) BatchDelete(c *gin.Context) {
 	f := &admin.PeerShareRecordBatchDeleteForm{}

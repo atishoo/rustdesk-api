@@ -23,7 +23,7 @@ type AddressBookCollection struct {
 // @Param id path int true "ID"
 // @Success 200 {object} response.Response{data=model.AddressBookCollection}
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book_collection/detail/{id} [get]
+// @Router /address-books/collections/{id} [get]
 // @Security token
 func (abc *AddressBookCollection) Detail(c *gin.Context) {
 	id := c.Param("id")
@@ -46,7 +46,7 @@ func (abc *AddressBookCollection) Detail(c *gin.Context) {
 // @Param body body model.AddressBookCollection true "地址簿名称信息"
 // @Success 200 {object} response.Response{data=model.AddressBookCollection}
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book_collection/create [post]
+// @Router /address-books/collections [post]
 // @Security token
 func (abc *AddressBookCollection) Create(c *gin.Context) {
 	f := &model.AddressBookCollection{}
@@ -84,7 +84,7 @@ func (abc *AddressBookCollection) Create(c *gin.Context) {
 // @Param user_id query int false "用户id"
 // @Success 200 {object} response.Response{data=model.AddressBookCollectionList}
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book_collection/list [get]
+// @Router /address-books/collections [get]
 // @Security token
 func (abc *AddressBookCollection) List(c *gin.Context) {
 	query := &admin.AddressBookCollectionQuery{}
@@ -113,7 +113,7 @@ func (abc *AddressBookCollection) List(c *gin.Context) {
 // @Param body body model.AddressBookCollection true "地址簿名称信息"
 // @Success 200 {object} response.Response{data=model.AddressBookCollection}
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book_collection/update [post]
+// @Router /address-books/collections/update [post]
 // @Security token
 func (abc *AddressBookCollection) Update(c *gin.Context) {
 	f := &model.AddressBookCollection{}
@@ -157,7 +157,7 @@ func (abc *AddressBookCollection) Update(c *gin.Context) {
 // @Param body body model.AddressBookCollection true "地址簿名称信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book_collection/delete [post]
+// @Router /address-books/collections/delete [post]
 // @Security token
 func (abc *AddressBookCollection) Delete(c *gin.Context) {
 	f := &model.AddressBookCollection{}

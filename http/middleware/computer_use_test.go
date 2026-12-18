@@ -39,22 +39,23 @@ func TestComputerUseTransportRequiresHTTPS(t *testing.T) {
 	}
 }
 
-func TestAdminCorsHandlesComputerUsePreflight(t *testing.T) {
+func TestAPICorsHandlesPreflight(t *testing.T) {
 	engine := gin.New()
-	engine.Use(AdminCors())
-	engine.POST("/api/computer-use/request", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	engine.Use(APICors())
+	for _, path := range []string{"/auth/login", "/api/computer-use/request"} {
+		engine.POST(path, func(c *gin.Context) { c.Status(http.StatusNoContent) })
+		req := httptest.NewRequest(http.MethodOptions, "http://api.example"+path, nil)
+		req.Header.Set("Origin", "https://console.example:8443")
+		req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, req)
 
-	req := httptest.NewRequest(http.MethodOptions, "http://api.example/api/computer-use/request", nil)
-	req.Header.Set("Origin", "http://api.example")
-	req.Header.Set("Access-Control-Request-Method", http.MethodPost)
-	req.Header.Set("Access-Control-Request-Headers", "authorization,content-type")
-	response := httptest.NewRecorder()
-	engine.ServeHTTP(response, req)
-
-	if response.Code != http.StatusNoContent {
-		t.Fatalf("got HTTP %d, want HTTP %d", response.Code, http.StatusNoContent)
-	}
-	if response.Header().Get("Access-Control-Allow-Origin") != "http://api.example" {
-		t.Fatalf("missing CORS origin header: %q", response.Header())
+		if response.Code != http.StatusNoContent {
+			t.Fatalf("%s: got HTTP %d, want HTTP %d", path, response.Code, http.StatusNoContent)
+		}
+		if response.Header().Get("Access-Control-Allow-Origin") != "https://console.example:8443" {
+			t.Fatalf("%s: missing CORS origin header: %q", path, response.Header())
+		}
 	}
 }
