@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
 	"path"
 	"slices"
@@ -162,7 +163,7 @@ func AgentLLM(ctx context.Context, userID uint, input LLMAgentInput) (LLMAgentRe
 		if err != nil {
 			return LLMAgentResponse{}, err
 		}
-		usage = &llmTokenUsage{}
+		usage = &llmTokenUsage{refreshReservation: reservation.renew}
 		settled = false
 	}
 	settle := func(amount int64) error {
@@ -179,28 +180,43 @@ func AgentLLM(ctx context.Context, userID uint, input LLMAgentInput) (LLMAgentRe
 	if err != nil {
 		return LLMAgentResponse{}, err
 	}
-	upstream, cancel := context.WithTimeout(ctx, llmAgentUpstreamTimeout)
-	defer cancel()
 	stream := agentUsesStream(setting.Provider)
+	var upstream context.Context
+	var markOutput func() error
+	var cancel func()
+	if stream {
+		upstream, markOutput, cancel = llmStreamIdleContext(ctx, llmStreamIdleTimeout, usage)
+	} else {
+		upstream, cancel = context.WithTimeout(ctx, llmAgentUpstreamTimeout)
+	}
+	defer cancel()
 	response, err := openLLMResponse(upstream, setting, endpoint, payload, stream)
 	if err != nil {
+		if cause := context.Cause(upstream); stream && cause != nil {
+			return LLMAgentResponse{}, cause
+		}
 		return LLMAgentResponse{}, err
 	}
 	defer response.Body.Close()
 	var message LLMAgentMessage
 	var finishReason string
-	if stream {
-		message, finishReason, err = readLLMAgentStream(response.Body, usage)
-	} else {
+	contentType, _, _ := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	switch {
+	case stream && endpoint == "/chat/completions":
+		message, finishReason, err = readLLMAgentStream(response.Body, usage, markOutput)
+	case endpoint == "/messages" && contentType == "text/event-stream":
+		message, finishReason, err = readAgentMessagesStream(response.Body, setting.Provider, usage, markOutput)
+	default:
 		body, readErr := io.ReadAll(io.LimitReader(response.Body, maxLLMResponseSize+1))
 		if readErr != nil {
-			return LLMAgentResponse{}, llmConnectionError(readErr)
+			err = llmConnectionError(readErr)
+			break
 		}
 		if len(body) > maxLLMResponseSize {
 			return LLMAgentResponse{}, errors.New("大模型 Agent 响应过大")
 		}
 		usage.observe(body)
-		message, finishReason, err = parseLLMAgentResponse(endpoint, body)
+		message, finishReason, err = parseLLMAgentResponse(setting.Provider, endpoint, body)
 		if endpoint == "/responses" && len(message.BlockOrder) > 0 && agentSupportsReasoningItems(setting.Provider) && !message.validReasoningItems(setting.Provider) {
 			err = errors.New("大模型返回了无效的 Agent 推理项")
 		}
@@ -209,6 +225,9 @@ func AgentLLM(ctx context.Context, userID uint, input LLMAgentInput) (LLMAgentRe
 				message.ToolCalls[i].ExtraContent = nil
 			}
 		}
+	}
+	if cause := context.Cause(upstream); stream && cause != nil {
+		err = cause
 	}
 	if err == nil {
 		err = validateAgentToolCalls(message, input.Tools)
@@ -250,8 +269,7 @@ func AgentLLM(ctx context.Context, userID uint, input LLMAgentInput) (LLMAgentRe
 }
 
 func agentUsesStream(provider string) bool {
-	// Use the same streaming path as chat, including Qwen's stream-only open models.
-	return provider == "qwen"
+	return provider == "qwen" || provider == "anthropic" || provider == llmAnthropicCompatible
 }
 
 func agentSupportsReasoningContent(provider, modelID string) bool {
@@ -332,7 +350,7 @@ func validateAgentMessages(messages []LLMAgentMessage, inputTypes []string, prov
 				return errors.New("Agent 推理上下文无效")
 			}
 			for _, block := range message.ThinkingBlocks {
-				if !validAgentThinkingBlock(block) {
+				if !validAgentThinkingBlock(provider, block) {
 					return errors.New("Agent 推理块无效")
 				}
 			}
@@ -389,11 +407,15 @@ func validateAgentMessages(messages []LLMAgentMessage, inputTypes []string, prov
 	return nil
 }
 
-func validAgentThinkingBlock(block map[string]any) bool {
+func validAgentThinkingBlock(provider string, block map[string]any) bool {
 	switch block["type"] {
 	case "thinking":
 		_, textOK := block["thinking"].(string)
-		signature, _ := block["signature"].(string)
+		signature, ok := block["signature"].(string)
+		if provider == llmAnthropicCompatible {
+			_, present := block["signature"]
+			return textOK && (!present || ok)
+		}
 		return textOK && signature != ""
 	case "redacted_thinking":
 		data, _ := block["data"].(string)
@@ -570,7 +592,9 @@ func llmAgentPayload(provider string, input LLMAgentInput, maxOutput int, metere
 	}
 	if agentUsesStream(provider) {
 		body["stream"] = true
-		body["stream_options"] = map[string]bool{"include_usage": true}
+		if endpoint == "/chat/completions" {
+			body["stream_options"] = map[string]bool{"include_usage": true}
+		}
 	}
 	if err := setLLMReasoning(body, provider, modelID, endpoint, reasoning, maxOutput); err != nil {
 		return nil, "", err
@@ -894,25 +918,31 @@ func agentAnthropicTools(tools []LLMTool) []map[string]any {
 	return result
 }
 
-func parseLLMAgentResponse(endpoint string, body []byte) (LLMAgentMessage, string, error) {
-	var value struct {
-		Error             json.RawMessage      `json:"error"`
-		StopReason        string               `json:"stop_reason"`
-		IncompleteDetails llmIncompleteDetails `json:"incomplete_details"`
-		Choices           []agentChatChoice    `json:"choices"`
-		Content           []map[string]any     `json:"content"`
-		Output            []struct {
-			agentReasoningItem
-			Phase     string          `json:"phase"`
-			CallID    string          `json:"call_id"`
-			Name      string          `json:"name"`
-			Arguments json.RawMessage `json:"arguments"`
-		} `json:"output"`
-		Status string `json:"status"`
-	}
+type agentModelReply struct {
+	Error             json.RawMessage      `json:"error"`
+	StopReason        string               `json:"stop_reason"`
+	IncompleteDetails llmIncompleteDetails `json:"incomplete_details"`
+	Choices           []agentChatChoice    `json:"choices"`
+	Content           []map[string]any     `json:"content"`
+	Output            []struct {
+		agentReasoningItem
+		Phase     string          `json:"phase"`
+		CallID    string          `json:"call_id"`
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	} `json:"output"`
+	Status string `json:"status"`
+}
+
+func parseLLMAgentResponse(provider, endpoint string, body []byte) (LLMAgentMessage, string, error) {
+	var value agentModelReply
 	if err := json.Unmarshal(body, &value); err != nil || (value.Error != nil && string(value.Error) != "null") {
 		return LLMAgentMessage{}, "", errors.New("大模型返回了无效的 Agent 响应")
 	}
+	return value.parse(provider, endpoint)
+}
+
+func (value agentModelReply) parse(provider, endpoint string) (LLMAgentMessage, string, error) {
 	incomplete := errors.New("大模型未完整返回 Agent 响应，已停止工具调用")
 	switch endpoint {
 	case "/messages":
@@ -928,7 +958,7 @@ func parseLLMAgentResponse(endpoint string, body []byte) (LLMAgentMessage, strin
 			kind, _ := block["type"].(string)
 			switch kind {
 			case "thinking", "redacted_thinking":
-				if value.StopReason == "tool_use" && !validAgentThinkingBlock(block) {
+				if value.StopReason == "tool_use" && !validAgentThinkingBlock(provider, block) {
 					return LLMAgentMessage{}, value.StopReason, errors.New("大模型返回了无效的推理块")
 				}
 				message.ThinkingBlocks = append(message.ThinkingBlocks, block)
@@ -943,6 +973,9 @@ func parseLLMAgentResponse(endpoint string, body []byte) (LLMAgentMessage, strin
 				id, _ := block["id"].(string)
 				name, _ := block["name"].(string)
 				input, _ := block["input"].(map[string]any)
+				if input == nil {
+					return LLMAgentMessage{}, value.StopReason, errors.New("大模型工具参数无效")
+				}
 				message.ToolCalls = append(message.ToolCalls, LLMToolCall{ID: id, Type: "function", Function: LLMToolFunction{Name: name, Parameters: input}})
 			default:
 				continue
@@ -1079,7 +1112,149 @@ func (choice agentChatChoice) parse() (LLMAgentMessage, string, error) {
 	return message, choice.FinishReason, nil
 }
 
-func readLLMAgentStream(body io.Reader, usage *llmTokenUsage) (LLMAgentMessage, string, error) {
+// Assemble complete Messages blocks before applying the same checks as a JSON reply.
+func readAgentMessagesStream(body io.Reader, provider string, usage *llmTokenUsage, markOutput func() error) (LLMAgentMessage, string, error) {
+	var reply agentModelReply
+	// Blocks start in order, but their fragments and stop events may interleave.
+	type fragments struct{ content, signature strings.Builder }
+	open := make(map[int]*fragments)
+	started, size := false, 0
+	done, err := scanLLMStream(body, func(event, data string) (bool, error) {
+		var chunk struct {
+			llmUsageEnvelope
+			Type         string          `json:"type"`
+			Error        json.RawMessage `json:"error"`
+			Index        *int            `json:"index"`
+			ContentBlock json.RawMessage `json:"content_block"`
+			Delta        struct {
+				Type        string  `json:"type"`
+				Text        string  `json:"text"`
+				Thinking    string  `json:"thinking"`
+				Signature   string  `json:"signature"`
+				PartialJSON *string `json:"partial_json"`
+				StopReason  string  `json:"stop_reason"`
+			} `json:"delta"`
+		}
+		if json.Unmarshal([]byte(data), &chunk) != nil || event == "error" || chunk.Type == "error" ||
+			(len(chunk.Error) != 0 && string(chunk.Error) != "null") {
+			return false, errLLMStreamInvalid
+		}
+		usage.record(chunk.llmUsageEnvelope)
+		if chunk.Type == "" {
+			chunk.Type = event
+		}
+		index := -1
+		if chunk.Index != nil {
+			index = *chunk.Index
+		}
+		progress := false
+		switch chunk.Type {
+		case "message_start":
+			if started {
+				return false, errLLMStreamInvalid
+			}
+			started = true
+		case "content_block_start":
+			var block map[string]any
+			if !started || reply.StopReason != "" || index != len(reply.Content) ||
+				json.Unmarshal(chunk.ContentBlock, &block) != nil || block == nil {
+				return false, errLLMStreamInvalid
+			}
+			reply.Content = append(reply.Content, block)
+			open[index] = &fragments{}
+			size += len(chunk.ContentBlock)
+			kind, _ := block["type"].(string)
+			initial, _ := block[kind].(string)
+			progress = initial != "" || kind == "tool_use" || kind == "redacted_thinking"
+		case "content_block_delta":
+			part := open[index]
+			if part == nil {
+				return false, errLLMStreamInvalid
+			}
+			kind, d := reply.Content[index]["type"], chunk.Delta
+			var delta string
+			switch {
+			case kind == "text" && d.Type == "text_delta":
+				delta = d.Text
+			case kind == "text" && d.Type == "citations_delta":
+				return false, nil
+			case kind == "thinking" && d.Type == "thinking_delta":
+				delta = d.Thinking
+			case kind == "thinking" && d.Type == "signature_delta":
+				delta = d.Signature
+			case kind == "tool_use" && d.Type == "input_json_delta" && d.PartialJSON != nil:
+				delta = *d.PartialJSON
+			default:
+				return false, errLLMStreamInvalid
+			}
+			if d.Type == "signature_delta" {
+				part.signature.WriteString(delta)
+			} else {
+				part.content.WriteString(delta)
+			}
+			size += len(delta)
+			progress = delta != ""
+		case "content_block_stop":
+			part := open[index]
+			if part == nil {
+				return false, errLLMStreamInvalid
+			}
+			delete(open, index)
+			block := reply.Content[index]
+			kind, _ := block["type"].(string)
+			if part.content.Len() > 0 {
+				if kind == "tool_use" {
+					initial, _ := block["input"].(map[string]any)
+					var input map[string]any
+					if len(initial) != 0 || json.Unmarshal([]byte(part.content.String()), &input) != nil {
+						// A truncated call can still be followed by max_tokens and billable usage.
+						input = nil
+					}
+					block["input"] = input
+				} else {
+					initial, _ := block[kind].(string)
+					block[kind] = initial + part.content.String()
+				}
+			}
+			if part.signature.Len() > 0 {
+				initial, _ := block["signature"].(string)
+				block["signature"] = initial + part.signature.String()
+			}
+		case "message_delta":
+			if !started || len(open) != 0 {
+				return false, errLLMStreamInvalid
+			}
+			// Usage may arrive in a separate delta after the stop reason.
+			if reason := chunk.Delta.StopReason; reason != "" {
+				if reply.StopReason != "" && reply.StopReason != reason {
+					return false, errLLMStreamInvalid
+				}
+				reply.StopReason = reason
+			}
+		case "message_stop":
+			if len(open) != 0 || reply.StopReason == "" {
+				return false, errLLMStreamInvalid
+			}
+			return true, nil
+		}
+		if size > maxLLMResponseSize {
+			return false, errLLMStreamInvalid
+		}
+		if progress {
+			return false, markOutput()
+		}
+		return false, nil
+	})
+	if err != nil {
+		return LLMAgentMessage{}, "", err
+	}
+	if !done {
+		return LLMAgentMessage{}, "", errors.New("大模型流式连接提前结束，请重试")
+	}
+	return reply.parse(provider, "/messages")
+}
+
+func readLLMAgentStream(body io.Reader, usage *llmTokenUsage, markOutput func() error) (LLMAgentMessage, string, error) {
 	var choice agentChatChoice
 	var content, reasoning strings.Builder
 	hasReasoning := false
@@ -1122,6 +1297,7 @@ func readLLMAgentStream(body io.Reader, usage *llmTokenUsage) (LLMAgentMessage, 
 			(len(chunk.Choices) == 0 && chunk.Usage == nil) {
 			return false, errLLMStreamInvalid
 		}
+		before := size
 		for _, part := range chunk.Choices {
 			if part.Index != 0 || choice.FinishReason != "" {
 				return false, errLLMStreamInvalid
@@ -1161,6 +1337,9 @@ func readLLMAgentStream(body io.Reader, usage *llmTokenUsage) (LLMAgentMessage, 
 			if size > maxLLMResponseSize {
 				return false, errLLMStreamInvalid
 			}
+		}
+		if size > before {
+			return false, markOutput()
 		}
 		// The usage-only event can follow the finish reason. Do not dispatch tools before [DONE].
 		return false, nil

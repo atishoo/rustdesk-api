@@ -66,7 +66,7 @@ func TestAgentEmptyArgumentsRoundTrip(t *testing.T) {
 		{"anthropic", "/messages", `{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"1","name":"list_connectable_devices","input":{}}]}`, `"input":{}`},
 	} {
 		t.Run(tc.provider, func(t *testing.T) {
-			message, _, err := parseLLMAgentResponse(tc.endpoint, []byte(tc.response))
+			message, _, err := parseLLMAgentResponse(tc.provider, tc.endpoint, []byte(tc.response))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,7 +98,7 @@ func TestAgentRejectsIncompleteToolCalls(t *testing.T) {
 		{"/messages", `{"stop_reason":"refusal","content":[{"type":"tool_use","id":"1","name":"click","input":{}}]}`},
 		{"/messages", `{"stop_reason":"pause_turn","content":[{"type":"tool_use","id":"1","name":"click","input":{}}]}`},
 	} {
-		if message, _, err := parseLLMAgentResponse(tc.endpoint, []byte(tc.response)); err == nil || len(message.ToolCalls) > 0 {
+		if message, _, err := parseLLMAgentResponse("", tc.endpoint, []byte(tc.response)); err == nil || len(message.ToolCalls) > 0 {
 			t.Errorf("accepted incomplete response: %s", tc.response)
 		}
 	}
@@ -218,7 +218,7 @@ func TestAgentResponsesReasoningRoundTrip(t *testing.T) {
 
 func TestAgentResponsesPhaseWithoutReasoning(t *testing.T) {
 	const reply = `{"status":"completed","output":[{"type":"function_call","name":"list_apps","call_id":"a","arguments":"{}"},{"type":"message","phase":"commentary","content":[{"type":"output_text","text":"checking"}]}]}`
-	message, _, err := parseLLMAgentResponse("/responses", []byte(reply))
+	message, _, err := parseLLMAgentResponse("openai", "/responses", []byte(reply))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,15 +235,15 @@ func TestAgentResponsesPhaseWithoutReasoning(t *testing.T) {
 	if err != nil || len(items) != 3 || items[0].(map[string]any)["type"] != "function_call" || items[1].(map[string]any)["phase"] != "commentary" {
 		t.Fatalf("phase or order was lost: %#v (%v)", items, err)
 	}
-	if _, _, err := parseLLMAgentResponse("/responses", []byte(strings.Replace(reply, "commentary", "unknown", 1))); err == nil {
+	if _, _, err := parseLLMAgentResponse("openai", "/responses", []byte(strings.Replace(reply, "commentary", "unknown", 1))); err == nil {
 		t.Fatal("accepted invalid response phase")
 	}
 	const interim = `{"status":"completed","output":[{"type":"message","phase":"commentary","content":[{"type":"output_text","text":"checking"}]}]}`
-	if _, _, err := parseLLMAgentResponse("/responses", []byte(interim)); !errors.Is(err, errLLMEmptyReply) {
+	if _, _, err := parseLLMAgentResponse("openai", "/responses", []byte(interim)); !errors.Is(err, errLLMEmptyReply) {
 		t.Fatal("returned commentary as a final answer")
 	}
 	unphased := strings.Replace(interim, `"phase":"commentary",`, "", 1)
-	if message, _, err := parseLLMAgentResponse("/responses", []byte(unphased)); err != nil || message.Content != "checking" {
+	if message, _, err := parseLLMAgentResponse("openai", "/responses", []byte(unphased)); err != nil || message.Content != "checking" {
 		t.Fatalf("lost unphased response: %#v, %v", message.Content, err)
 	}
 	invalid := []LLMAgentMessage{{Role: "user", Content: []any{map[string]any{"type": "text", "text": "x", "phase": "commentary"}}}}
@@ -531,7 +531,7 @@ func TestAgentRejectsUnsupportedToolType(t *testing.T) {
 	tools := []LLMTool{{Type: "function", Function: LLMToolFunction{Name: "list_apps", Parameters: map[string]any{"type": "object"}}}}
 	for _, kind := range []string{"custom", "computer_use", ""} {
 		body := `{"choices":[{"finish_reason":"tool_calls","message":{"tool_calls":[{"id":"a","type":"` + kind + `","function":{"name":"list_apps","arguments":"{}"}}]}}]}`
-		reply, _, err := parseLLMAgentResponse("/chat/completions", []byte(body))
+		reply, _, err := parseLLMAgentResponse("openai-compatible", "/chat/completions", []byte(body))
 		if err == nil && validateAgentToolCalls(reply, tools) == nil {
 			t.Fatalf("accepted unsupported type %q", kind)
 		}
@@ -634,7 +634,7 @@ func TestAgentRejectsInvalidResponsesReasoning(t *testing.T) {
 
 func TestAgentAnthropicThinkingRoundTrip(t *testing.T) {
 	const original = `[{"type":"thinking","thinking":"","signature":"abc+de/=="},{"type":"text","text":"observe"},{"type":"redacted_thinking","data":"def=="},{"type":"text","text":"now"},{"type":"tool_use","id":"1","name":"list_apps","input":{}}]`
-	message, _, err := parseLLMAgentResponse("/messages", []byte(`{"stop_reason":"tool_use","content":`+original+`}`))
+	message, _, err := parseLLMAgentResponse("anthropic", "/messages", []byte(`{"stop_reason":"tool_use","content":`+original+`}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -660,6 +660,119 @@ func TestAgentAnthropicThinkingRoundTrip(t *testing.T) {
 	}
 	if !reflect.DeepEqual(roundTrip[0]["content"], expected) {
 		t.Fatal("assistant thinking blocks were modified")
+	}
+
+	unsigned := strings.Replace(original, `,"signature":"abc+de/=="`, "", 1)
+	body := []byte(`{"stop_reason":"tool_use","content":` + unsigned + `}`)
+	if _, _, err := parseLLMAgentResponse("anthropic", "/messages", body); err == nil {
+		t.Fatal("accepted unsigned official thinking")
+	}
+	messages[0], _, err = parseLLMAgentResponse(llmAnthropicCompatible, "/messages", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAgentMessages(messages, nil, llmAnthropicCompatible, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateAgentMessages(messages, nil, "anthropic", "test"); err == nil {
+		t.Fatal("replayed unsigned thinking to the official endpoint")
+	}
+}
+
+func TestAgentMessagesStream(t *testing.T) {
+	const stream = `data: {"type":"message_start","message":{"usage":{"input_tokens":3}}}
+
+data: {"type":"ping"}
+
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"check"}}
+
+data: {"type":"content_block_stop","index":0}
+
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"a","name":"list_apps","input":{}}}
+
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"app\":"}}
+
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"B\"}"}}
+
+data: {"type":"content_block_stop","index":1}
+
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
+
+data: {"type":"message_delta","delta":{},"usage":{"output_tokens":5}}
+
+data: {"type":"message_stop"}
+
+`
+	var progress int
+	mark := func() error { progress++; return nil }
+	usage := &llmTokenUsage{}
+	msg, reason, err := readAgentMessagesStream(strings.NewReader(stream), llmAnthropicCompatible, usage, mark)
+	if err != nil || reason != "tool_use" || len(msg.ToolCalls) != 1 || msg.ToolCalls[0].Function.Parameters["app"] != "B" ||
+		len(msg.ThinkingBlocks) != 1 || msg.ThinkingBlocks[0]["thinking"] != "check" || !reflect.DeepEqual(msg.BlockOrder, []string{"thinking", "tool_use"}) {
+		t.Fatalf("unexpected tool turn: %#v, %v", msg, err)
+	}
+	if progress != 4 || usage.input == nil || *usage.input != 3 || usage.output == nil || *usage.output != 5 {
+		t.Fatal("incorrect progress or usage")
+	}
+	const stop = `data: {"type":"content_block_stop","index":0}`
+	signed := strings.Replace(stream, stop, `data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"abc"}}
+
+`+stop, 1)
+	msg, _, err = readAgentMessagesStream(strings.NewReader(signed), "anthropic", nil, mark)
+	if err != nil || len(msg.ThinkingBlocks) != 1 || msg.ThinkingBlocks[0]["signature"] != "abc" {
+		t.Fatal("missing streamed signature", err)
+	}
+	partial := strings.Replace(stream, `\"B\"}`, `\"B\"`, 1)
+	usage = &llmTokenUsage{}
+	truncated := strings.Replace(partial, `"stop_reason":"tool_use"`, `"stop_reason":"max_tokens"`, 1)
+	msg, _, err = readAgentMessagesStream(strings.NewReader(truncated), llmAnthropicCompatible, usage, mark)
+	if !errors.Is(err, ErrLLMTruncated) || len(msg.ToolCalls) != 0 || usage.output == nil || *usage.output != 5 {
+		t.Fatalf("lost truncation or usage: %#v, %v", usage, err)
+	}
+	for _, broken := range []string{
+		partial,
+		strings.Split(stream, `data: {"type":"message_stop"}`)[0],
+		strings.Replace(stream, `"delta":{}`, `"delta":{"stop_reason":"max_tokens"}`, 1),
+		strings.Replace(stream, stop, "", 1),
+		strings.Replace(stream, `{"type":"ping"}`, `{"error":{"message":"failed"}}`, 1),
+		strings.Replace(stream, `"partial_json"`, `"unrelated"`, 1),
+		strings.Replace(stream, `"index":1`, `"index":2`, 1),
+	} {
+		if got, _, err := readAgentMessagesStream(strings.NewReader(broken), llmAnthropicCompatible, nil, mark); err == nil || len(got.ToolCalls) != 0 {
+			t.Fatal("accepted incomplete tool stream")
+		}
+	}
+}
+
+func TestAgentInterleavedMessages(t *testing.T) {
+	const stream = `data: {"type":"message_start"}
+
+data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"a","name":"list_apps","input":{}}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"app\":"}}
+
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"b","name":"list_apps","input":{}}}
+
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"app\":\"B\"}"}}
+
+data: {"type":"content_block_stop","index":1}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"A\"}"}}
+
+data: {"type":"content_block_stop","index":0}
+
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}
+
+data: {"type":"message_stop"}
+
+`
+	msg, _, err := readAgentMessagesStream(strings.NewReader(stream), llmAnthropicCompatible, nil, func() error { return nil })
+	calls := msg.ToolCalls
+	if err != nil || len(calls) != 2 || calls[0].ID != "a" || calls[0].Function.Parameters["app"] != "A" ||
+		calls[1].ID != "b" || calls[1].Function.Parameters["app"] != "B" {
+		t.Fatalf("interleaved calls lost their order or parameters: %#v, %v", calls, err)
 	}
 }
 
@@ -1108,8 +1221,8 @@ func TestAgentOmniAndChatUsageSettlement(t *testing.T) {
 		if !strings.Contains(r.Header.Get("Accept"), "text/event-stream") || !strings.Contains(string(data), `"stream":true`) || !strings.Contains(string(data), `"include_usage":true`) {
 			t.Errorf("expected a streaming request with usage, got %s", data)
 		}
-		if deadline, ok := r.Context().Deadline(); isAgent && (!ok || time.Until(deadline) > llmAgentUpstreamTimeout) {
-			t.Error("Omni request has no server-side deadline")
+		if _, ok := r.Context().Deadline(); ok || r.Context().Done() == nil {
+			t.Error("streams must be cancellable without a fixed deadline")
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"text/event-stream; charset=utf-8"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
 	}))
@@ -1201,7 +1314,7 @@ func TestAgentRejectsBrokenOmniStreams(t *testing.T) {
 		tool + "data: invalid\n\n" + done,
 		tool + tool + done,
 	} {
-		message, _, err := readLLMAgentStream(strings.NewReader(stream), nil)
+		message, _, err := readLLMAgentStream(strings.NewReader(stream), nil, func() error { return nil })
 		if err == nil || len(message.ToolCalls) != 0 {
 			t.Fatalf("accepted broken stream: %s", stream)
 		}

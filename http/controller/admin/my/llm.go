@@ -45,7 +45,11 @@ func (co *LLM) AgentTurn(c *gin.Context) {
 		return
 	}
 	user := service.AllService.UserService.CurUser(c)
-	result, err := service.AgentLLM(c.Request.Context(), user.Id, input)
+	// Leading JSON whitespace keeps long tool turns open without exposing partial calls.
+	c.Header("Content-Type", "application/json; charset=utf-8")
+	ctx, _, stop := llmResponseWriter(c, "\n")
+	result, err := service.AgentLLM(ctx, user.Id, input)
+	stop()
 	if err != nil {
 		code := 101
 		switch {
@@ -97,8 +101,35 @@ func (co *LLM) Chat(c *gin.Context) {
 		return
 	}
 	user := service.AllService.UserService.CurUser(c)
-	ctx, cancel := context.WithCancel(c.Request.Context())
 	c.Header("Content-Type", "text/event-stream")
+	ctx, write, stop := llmResponseWriter(c, ": keepalive\n\n")
+	defer stop()
+	writeEvent := func(event llmChatEvent) error {
+		data, err := json.Marshal(event)
+		if err != nil {
+			return err
+		}
+		return write("data: " + string(data) + "\n\n")
+	}
+	revision, err := service.ChatLLM(ctx, user.Id, input, func(kind, delta string) error {
+		return writeEvent(llmChatEvent{Type: kind, Delta: delta})
+	})
+	if truncated := errors.Is(err, service.ErrLLMTruncated); err == nil || truncated {
+		_ = writeEvent(llmChatEvent{Type: "done", Revision: &revision, Truncated: truncated})
+		return
+	}
+	code := 101
+	switch {
+	case errors.Is(err, service.ErrLLMChatConflict), errors.Is(err, service.ErrLLMModelRemoved):
+		code = http.StatusConflict
+	case errors.Is(err, service.ErrLLMChatBusy):
+		code = http.StatusTooManyRequests
+	}
+	_ = writeEvent(llmChatEvent{Type: "error", Code: code, Message: err.Error()})
+}
+
+func llmResponseWriter(c *gin.Context, heartbeat string) (context.Context, func(string) error, func()) {
+	ctx, cancel := context.WithCancel(c.Request.Context())
 	c.Header("Cache-Control", "no-store, no-transform")
 	c.Header("X-Accel-Buffering", "no")
 	c.Writer.Flush()
@@ -117,13 +148,6 @@ func (co *LLM) Chat(c *gin.Context) {
 		c.Writer.Flush()
 		return nil
 	}
-	writeEvent := func(event llmChatEvent) error {
-		data, err := json.Marshal(event)
-		if err != nil {
-			return err
-		}
-		return write("data: " + string(data) + "\n\n")
-	}
 	heartbeatDone := make(chan struct{})
 	go func() {
 		defer close(heartbeatDone)
@@ -134,30 +158,14 @@ func (co *LLM) Chat(c *gin.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if write(": keepalive\n\n") != nil {
+				if write(heartbeat) != nil {
 					return
 				}
 			}
 		}
 	}()
-	defer func() {
+	return ctx, write, func() {
 		cancel()
 		<-heartbeatDone
-	}()
-
-	revision, err := service.ChatLLM(ctx, user.Id, input, func(kind, delta string) error {
-		return writeEvent(llmChatEvent{Type: kind, Delta: delta})
-	})
-	if truncated := errors.Is(err, service.ErrLLMTruncated); err == nil || truncated {
-		_ = writeEvent(llmChatEvent{Type: "done", Revision: &revision, Truncated: truncated})
-		return
 	}
-	code := 101
-	switch {
-	case errors.Is(err, service.ErrLLMChatConflict), errors.Is(err, service.ErrLLMModelRemoved):
-		code = http.StatusConflict
-	case errors.Is(err, service.ErrLLMChatBusy):
-		code = http.StatusTooManyRequests
-	}
-	_ = writeEvent(llmChatEvent{Type: "error", Code: code, Message: err.Error()})
 }

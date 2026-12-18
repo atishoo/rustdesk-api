@@ -111,7 +111,7 @@ func requestLLMStream(ctx context.Context, setting model.LLMSetting, modelID str
 	if err != nil {
 		return err
 	}
-	ctx, markOutput, stop := llmStreamIdleContext(ctx, llmStreamIdleTimeout)
+	ctx, markOutput, stop := llmStreamIdleContext(ctx, llmStreamIdleTimeout, usage)
 	defer stop()
 
 	if usage != nil && usage.refreshReservation != nil {
@@ -123,14 +123,8 @@ func requestLLMStream(ctx context.Context, setting model.LLMSetting, modelID str
 		if usage != nil && strings.TrimSpace(delta) != "" {
 			usage.sawOutput = true
 		}
-		if err := context.Cause(ctx); err != nil {
+		if err := markOutput(); err != nil {
 			return err
-		}
-		markOutput()
-		if usage != nil && usage.refreshReservation != nil {
-			if err := usage.refreshReservation(ctx); err != nil {
-				return err
-			}
 		}
 		return emit(kind, delta)
 	}
@@ -141,7 +135,7 @@ func requestLLMStream(ctx context.Context, setting model.LLMSetting, modelID str
 	return err
 }
 
-func llmStreamIdleContext(parent context.Context, interval time.Duration) (context.Context, func(), func()) {
+func llmStreamIdleContext(parent context.Context, interval time.Duration, usage *llmTokenUsage) (context.Context, func() error, func()) {
 	ctx, cancel := context.WithCancelCause(parent)
 	var lock sync.Mutex
 	lastOutput := time.Now()
@@ -152,13 +146,19 @@ func llmStreamIdleContext(parent context.Context, interval time.Duration) (conte
 			cancel(errLLMStreamIdle)
 		}
 	})
-	markOutput := func() {
+	markOutput := func() error {
 		lock.Lock()
-		defer lock.Unlock()
-		if ctx.Err() == nil {
-			lastOutput = time.Now()
-			timer.Reset(interval)
+		if err := context.Cause(ctx); err != nil {
+			lock.Unlock()
+			return err
 		}
+		lastOutput = time.Now()
+		timer.Reset(interval)
+		lock.Unlock()
+		if usage != nil && usage.refreshReservation != nil {
+			return usage.refreshReservation(ctx)
+		}
+		return nil
 	}
 	return ctx, markOutput, func() {
 		cancel(nil)
