@@ -2,11 +2,10 @@ package admin
 
 import (
 	"net/http"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/lib/upload"
 	"github.com/lejianwen/rustdesk-api/v2/model"
@@ -25,22 +24,19 @@ import (
 // @Router /users/me [put]
 // @Security token
 func (ct *User) UpdateProfile(c *gin.Context) {
-	var form struct {
-		Nickname string `json:"nickname"`
-	}
+	var form admin.ProfileForm
 	if err := c.ShouldBindJSON(&form); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
-		return
-	}
-	form.Nickname = strings.TrimSpace(form.Nickname)
-	if n := utf8.RuneCountInString(form.Nickname); n < 1 || n > 32 {
-		response.Fail(c, 101, response.TranslateMsg(c, "InvalidNickname"))
 		return
 	}
 	u := service.AllService.UserService.CurUser(c)
 	u.Nickname = form.Nickname
 	if err := service.AllService.UserService.Update(u, "nickname"); err != nil {
-		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
+		if err == service.ErrInvalidNickname {
+			response.Fail(c, 101, response.TranslateMsg(c, err.Error()))
+		} else {
+			response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
+		}
 		return
 	}
 	ct.Current(c)

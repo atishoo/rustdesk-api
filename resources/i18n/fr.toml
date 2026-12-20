@@ -123,16 +123,6 @@ description = "Old password error."
 one = "Ancien mot de passe incorrect."
 other = "Ancien mot de passe incorrect."
 
-[DefaultGroup]
-description = "Default group"
-one = "Groupe Défaut"
-other = "Groupe Défaut"
-
-[ShareGroup]
-description = "Share group"
-one = "Groupe partagé"
-other = "Groupe partagé"
-
 [RegisterClosed]
 description = "Register closed."
 one = "Inscription fermée."
@@ -147,11 +137,6 @@ other = "Captcha requis."
 description = "Captcha error."
 one = "Erreur de captcha."
 other = "Erreur de captcha."
-
-[CannotShareToSelf]
-description = "Cannot share to self."
-one = "Impossible de partager avec soi-même."
-other = "Impossible de partager avec soi-même."
 
 [Banned]
 description = "Banned."

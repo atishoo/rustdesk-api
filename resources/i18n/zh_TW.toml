@@ -123,16 +123,6 @@ description = "Old password error."
 one = "舊密碼錯誤。"
 other = "舊密碼錯誤。"
 
-[DefaultGroup]
-description = "Default group."
-one = "預設群組"
-other = "預設群組"
-
-[ShareGroup]
-description = "Share group."
-one = "共享群組"
-other = "共享群組"
-
 [RegisterClosed]
 description = "Register closed."
 one = "註冊已關閉。"
@@ -147,11 +137,6 @@ other = "需要驗證碼。"
 description = "Captcha error."
 one = "驗證碼錯誤。"
 other = "驗證碼錯誤。"
-
-[CannotShareToSelf]
-description = "Cannot share to self."
-one = "無法分享給自己。"
-other = "無法分享給自己。"
 
 [Banned]
 description = "Banned."

@@ -103,15 +103,15 @@ func uniquePeerIDs(tx *gorm.DB) *gorm.DB {
 	return tx.Where(preferredPeerIdentity("peers")).Where("NOT "+peerIDAmbiguous, currentDeviceID)
 }
 
-// ListGroupPeers returns accessible devices that can be identified by ID alone.
-func (ps *PeerService) ListGroupPeers(userIds []uint, page, pageSize uint) ([]*model.Peer, int64, error) {
-	visible := uniquePeerIDs(DB.Model(&model.Peer{}).Where("user_id IN ?", userIds))
+// ListAccountPeers returns the account's devices that can be identified by ID alone.
+func (ps *PeerService) ListAccountPeers(userID, page, pageSize uint) ([]*model.Peer, int64, error) {
+	visible := uniquePeerIDs(DB.Model(&model.Peer{}).Where("peers.user_id = ?", userID))
 	var total int64
 	if err := visible.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
 	var peers []*model.Peer
-	err := visible.Select("peers.row_id, peers.id, peers.user_id, peers.hostname, peers.os, peers.username, peers.alias").
+	err := visible.Select("peers.row_id, peers.id, peers.hostname, peers.os, peers.username, peers.alias").
 		Order("peers.row_id").Scopes(Paginate(page, pageSize)).Find(&peers).Error
 	return peers, total, err
 }

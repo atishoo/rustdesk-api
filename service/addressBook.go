@@ -191,12 +191,6 @@ func (s *AddressBookService) ListByUserId(userId, page, pageSize uint) (res *mod
 	})
 	return
 }
-func (s *AddressBookService) ListByUserIds(userIds []uint, page, pageSize uint) (res *model.AddressBookList) {
-	res = s.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("user_id in (?)", userIds)
-	})
-	return
-}
 
 // AddAddressBook adds an entry once even when the native client retries.
 func (s *AddressBookService) AddAddressBook(ab *model.AddressBook) error {
@@ -588,15 +582,9 @@ func (s *AddressBookService) UpdateFields(current, patch *model.AddressBook, fie
 				return err
 			}
 		}
-		if targetChanged {
-			if !slices.Contains(fields, "hash") {
-				patch.Hash = ""
-				fields = append(fields, "hash")
-			}
-			if !slices.Contains(fields, "password") {
-				patch.Password = ""
-				fields = append(fields, "password")
-			}
+		if targetChanged && !slices.Contains(fields, "hash") {
+			patch.Hash = ""
+			fields = append(fields, "hash")
 		}
 		return updateAddressBookEntry(tx, current, patch, fields)
 	})
@@ -682,7 +670,7 @@ func (s *AddressBookService) PlatformFromOs(os string) string {
 }
 func (s *AddressBookService) ListByUserIdAndCollectionId(userId, cid, page, pageSize uint) (res *model.AddressBookList) {
 	res = s.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("user_id = ? and collection_id = ?", userId, cid)
+		tx.Where("user_id = ? and collection_id = ?", userId, cid).Order("row_id")
 	})
 	return
 }

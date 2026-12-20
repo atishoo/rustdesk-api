@@ -199,25 +199,6 @@ description = "Old password error."
 one = "Old password error."
 other = "Old password error."
 
-[DefaultGroup]
-description = "Default group"
-one = "Default Group"
-other = "Default Group"
-
-[DefaultUserGroupCannotDelete]
-description = "Registration group cannot be deleted"
-one = "The default registration group cannot be deleted."
-other = "The default registration group cannot be deleted."
-
-[UserGroupInUse]
-description = "User group is in use"
-one = "This group cannot be deleted while users or sharing rules still reference it."
-other = "This group cannot be deleted while users or sharing rules still reference it."
-
-[ShareGroup]
-description = "Share group"
-one = "Share Group"
-other = "Share Group"
 [RegisterClosed]
 description = "Register closed."
 one = "Register closed."
@@ -273,11 +254,6 @@ other = "Captcha required."
 description = "Captcha error."
 one = "Captcha error."
 other = "Captcha error."
-
-[CannotShareToSelf]
-description = "Cannot share to self."
-one = "Cannot share to self."
-other = "Cannot share to self."
 
 [Banned]
 description = "Banned."

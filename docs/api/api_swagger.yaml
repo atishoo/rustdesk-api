@@ -1,5 +1,26 @@
 basePath: /api
 definitions:
+  admin.ChangeCurPasswordForm:
+    properties:
+      new_password:
+        maxLength: 32
+        minLength: 4
+        type: string
+      old_password:
+        description: 已设置本地密码时必填
+        type: string
+    required:
+    - new_password
+    type: object
+  admin.ProfileForm:
+    properties:
+      nickname:
+        maxLength: 32
+        minLength: 1
+        type: string
+    required:
+    - nickname
+    type: object
   api.AddressBookForm:
     properties:
       data:
@@ -108,12 +129,36 @@ definitions:
       version:
         type: string
     type: object
+  api.PeerPayload:
+    properties:
+      alias:
+        type: string
+      can_edit_alias:
+        type: boolean
+      id:
+        type: string
+      info:
+        $ref: '#/definitions/api.PeerPayloadInfo'
+      row_id:
+        type: integer
+    type: object
+  api.PeerPayloadInfo:
+    properties:
+      device_name:
+        type: string
+      os:
+        type: string
+      username:
+        type: string
+    type: object
   api.UserPayload:
     properties:
       avatar:
         type: string
       email:
         type: string
+      id:
+        type: integer
       info:
         additionalProperties: true
         type: object
@@ -604,10 +649,7 @@ paths:
       tags:
       - 审计
   /currentUser:
-    get:
-      consumes:
-      - application/json
-      description: 用户信息
+    post:
       produces:
       - application/json
       responses:
@@ -615,13 +657,13 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/api.UserPayload'
-        "500":
-          description: Internal Server Error
+        "401":
+          description: Unauthorized
           schema:
-            $ref: '#/definitions/response.Response'
+            $ref: '#/definitions/response.ErrorResponse'
       security:
-      - token: []
-      summary: 用户信息
+      - BearerAuth: []
+      summary: 获取当前账号基本资料
       tags:
       - 用户
   /heartbeat:
@@ -766,42 +808,51 @@ paths:
       - Oauth
   /peers:
     get:
-      consumes:
-      - application/json
-      description: 机器
+      description: 仅列出当前账号下可通过设备 ID 唯一定位的设备，管理员也遵循相同范围。
       parameters:
       - description: 页码
         in: query
         name: page
         type: integer
+      - description: 未指定 page 时的页码
+        in: query
+        name: current
+        type: integer
       - description: 每页数量
         in: query
         name: pageSize
         type: integer
-      - description: 状态
-        in: query
-        name: status
-        type: integer
-      - description: accessible
-        in: query
-        name: accessible
-        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/response.DataResponse'
+            allOf:
+            - $ref: '#/definitions/response.DataResponse'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/api.PeerPayload'
+                  type: array
+              type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
-            $ref: '#/definitions/response.Response'
+            $ref: '#/definitions/response.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: 机器
+      summary: 获取当前账号的设备
       tags:
-      - 群组
+      - 设备
   /server-config:
     get:
       consumes:
@@ -909,51 +960,107 @@ paths:
       summary: 获取系统版本信息
       tags:
       - System
-  /users:
-    get:
+  /user/change-password:
+    post:
       consumes:
       - application/json
-      description: 用户列表
+      description: 已设置本地密码时必须验证旧密码。修改成功后撤销该账号所有会话，需重新登录。
       parameters:
-      - description: 页码
-        in: query
-        name: page
-        type: integer
-      - description: 每页数量
-        in: query
-        name: pageSize
-        type: integer
-      - description: 状态
-        in: query
-        name: status
-        type: integer
-      - description: accessible
-        in: query
-        name: accessible
-        type: string
+      - description: 账号密码表单
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.ChangeCurPasswordForm'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            allOf:
-            - $ref: '#/definitions/response.DataResponse'
-            - properties:
-                data:
-                  items:
-                    $ref: '#/definitions/api.UserPayload'
-                  type: array
-              type: object
+            $ref: '#/definitions/response.Response'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
             $ref: '#/definitions/response.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: 用户列表
+      summary: 修改当前账号密码
       tags:
-      - 群组
+      - 用户
+  /user/info:
+    get:
+      description: 仅 GET /user/info?overview=1 在 info 中返回 devices（可唯一定位的设备数）、entries（默认个人地址簿条目数）、tags（标签数）、password_set（是否已设本地密码）和
+        recent_logins（最近五条未删除的登录记录，含 created_at、platform、ip_location、client）。其他请求的
+        info 为空对象。
+      parameters:
+      - description: GET 请求传 1 附加账号概览
+        in: query
+        name: overview
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.UserPayload'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 获取当前账号资料
+      tags:
+      - 用户
+  /user/profile:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 昵称去除首尾空白后须为 1 至 32 个字符
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/admin.ProfileForm'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/api.UserPayload'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/response.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: 修改当前账号昵称
+      tags:
+      - 用户
   /version:
     get:
       consumes:

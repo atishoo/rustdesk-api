@@ -8,7 +8,6 @@ type UserForm struct {
 	Id       uint             `json:"id"`
 	Email    string           `json:"email" validate:"required,email,lte=254"`
 	Nickname string           `json:"nickname" validate:"required,lte=32"`
-	GroupId  uint             `json:"group_id"`
 	IsAdmin  *bool            `json:"is_admin" `
 	Status   model.StatusCode `json:"status" validate:"required,oneof=1 2"`
 	Remark   *string          `json:"remark"`
@@ -18,21 +17,16 @@ func (uf *UserForm) FromUser(user *model.User) *UserForm {
 	uf.Id = user.Id
 	uf.Nickname = user.Nickname
 	uf.Email = user.Email
-	uf.GroupId = user.GroupId
 	uf.IsAdmin = user.IsAdmin
 	uf.Status = user.Status
 	uf.Remark = &user.Remark
 	return uf
 }
 func (uf *UserForm) ToUser() *model.User {
-	user := &model.User{}
+	user := &model.User{GroupId: model.DefaultUserGroupID}
 	user.Id = uf.Id
 	user.Nickname = uf.Nickname
 	user.Email = uf.Email
-	user.GroupId = uf.GroupId
-	if user.Id == 0 && user.GroupId == 0 {
-		user.GroupId = model.DefaultUserGroupID
-	}
 	user.IsAdmin = uf.IsAdmin
 	user.Status = uf.Status
 	if uf.Remark != nil {
@@ -66,13 +60,13 @@ type UserPasswordForm struct {
 	Password string `json:"password" validate:"required,gte=4,lte=32"`
 }
 
+type ProfileForm struct {
+	Nickname string `json:"nickname" validate:"required,gte=1,lte=32"`
+}
+
 type ChangeCurPasswordForm struct {
 	OldPassword string `json:"old_password"` // 已设置本地密码时必填
 	NewPassword string `json:"new_password" validate:"required,gte=4,lte=32"`
-}
-type GroupUsersQuery struct {
-	IsMy   int  `json:"is_my"`
-	UserId uint `json:"user_id"`
 }
 
 type RegisterForm struct {

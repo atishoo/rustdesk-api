@@ -201,25 +201,6 @@ one = "旧密码错误。"
 other = "旧密码错误。"
 
 
-[DefaultGroup]
-description = "Default group."
-one = "默认组"
-other = "默认组"
-
-[DefaultUserGroupCannotDelete]
-description = "注册默认用户组不能删除"
-one = "注册默认用户组不能删除。"
-other = "注册默认用户组不能删除。"
-
-[UserGroupInUse]
-description = "用户组仍被引用"
-one = "该用户组仍有关联的用户或共享规则，无法删除。"
-other = "该用户组仍有关联的用户或共享规则，无法删除。"
-
-[ShareGroup]
-description = "Share group."
-one = "共享组"
-other = "共享组"
 [RegisterClosed]
 description = "Register closed."
 one = "注册已关闭。"
@@ -275,11 +256,6 @@ other = "需要验证码。"
 description = "Captcha error."
 one = "验证码错误。"
 other = "验证码错误。"
-
-[CannotShareToSelf]
-description = "Cannot share to self."
-one = "不能共享给自己。"
-other = "不能共享给自己。"
 
 [Banned]
 description = "Banned."

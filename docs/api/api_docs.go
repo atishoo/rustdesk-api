@@ -686,15 +686,11 @@ const docTemplateapi = `{
             }
         },
         "/currentUser": {
-            "get": {
+            "post": {
                 "security": [
                     {
-                        "token": []
+                        "BearerAuth": []
                     }
-                ],
-                "description": "用户信息",
-                "consumes": [
-                    "application/json"
                 ],
                 "produces": [
                     "application/json"
@@ -702,7 +698,7 @@ const docTemplateapi = `{
                 "tags": [
                     "用户"
                 ],
-                "summary": "用户信息",
+                "summary": "获取当前账号基本资料",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -710,10 +706,10 @@ const docTemplateapi = `{
                             "$ref": "#/definitions/api.UserPayload"
                         }
                     },
-                    "500": {
-                        "description": "Internal Server Error",
+                    "401": {
+                        "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/response.Response"
+                            "$ref": "#/definitions/response.ErrorResponse"
                         }
                     }
                 }
@@ -940,17 +936,14 @@ const docTemplateapi = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "机器",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "仅列出当前账号下可通过设备 ID 唯一定位的设备，管理员也遵循相同范围。",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "群组"
+                    "设备"
                 ],
-                "summary": "机器",
+                "summary": "获取当前账号的设备",
                 "parameters": [
                     {
                         "type": "integer",
@@ -960,20 +953,14 @@ const docTemplateapi = `{
                     },
                     {
                         "type": "integer",
-                        "description": "每页数量",
-                        "name": "pageSize",
+                        "description": "未指定 page 时的页码",
+                        "name": "current",
                         "in": "query"
                     },
                     {
                         "type": "integer",
-                        "description": "状态",
-                        "name": "status",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "accessible",
-                        "name": "accessible",
+                        "description": "每页数量",
+                        "name": "pageSize",
                         "in": "query"
                     }
                 ],
@@ -981,13 +968,40 @@ const docTemplateapi = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/response.DataResponse"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.DataResponse"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/definitions/api.PeerPayload"
+                                            }
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
-                            "$ref": "#/definitions/response.Response"
+                            "$ref": "#/definitions/response.ErrorResponse"
                         }
                     }
                 }
@@ -1159,14 +1173,14 @@ const docTemplateapi = `{
                 }
             }
         },
-        "/users": {
-            "get": {
+        "/user/change-password": {
+            "post": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "用户列表",
+                "description": "已设置本地密码时必须验证旧密码。修改成功后撤销该账号所有会话，需重新登录。",
                 "consumes": [
                     "application/json"
                 ],
@@ -1174,32 +1188,68 @@ const docTemplateapi = `{
                     "application/json"
                 ],
                 "tags": [
-                    "群组"
+                    "用户"
                 ],
-                "summary": "用户列表",
+                "summary": "修改当前账号密码",
+                "parameters": [
+                    {
+                        "description": "账号密码表单",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admin.ChangeCurPasswordForm"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/user/info": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "仅 GET /user/info?overview=1 在 info 中返回 devices（可唯一定位的设备数）、entries（默认个人地址簿条目数）、tags（标签数）、password_set（是否已设本地密码）和 recent_logins（最近五条未删除的登录记录，含 created_at、platform、ip_location、client）。其他请求的 info 为空对象。",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "用户"
+                ],
+                "summary": "获取当前账号资料",
                 "parameters": [
                     {
                         "type": "integer",
-                        "description": "页码",
-                        "name": "page",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "每页数量",
-                        "name": "pageSize",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "状态",
-                        "name": "status",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "accessible",
-                        "name": "accessible",
+                        "description": "GET 请求传 1 附加账号概览",
+                        "name": "overview",
                         "in": "query"
                     }
                 ],
@@ -1207,22 +1257,69 @@ const docTemplateapi = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/response.DataResponse"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/definitions/api.UserPayload"
-                                            }
-                                        }
-                                    }
-                                }
-                            ]
+                            "$ref": "#/definitions/api.UserPayload"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/user/profile": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "用户"
+                ],
+                "summary": "修改当前账号昵称",
+                "parameters": [
+                    {
+                        "description": "昵称去除首尾空白后须为 1 至 32 个字符",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/admin.ProfileForm"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/api.UserPayload"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/response.ErrorResponse"
                         }
                     },
                     "500": {
@@ -1265,6 +1362,36 @@ const docTemplateapi = `{
         }
     },
     "definitions": {
+        "admin.ChangeCurPasswordForm": {
+            "type": "object",
+            "required": [
+                "new_password"
+            ],
+            "properties": {
+                "new_password": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 4
+                },
+                "old_password": {
+                    "description": "已设置本地密码时必填",
+                    "type": "string"
+                }
+            }
+        },
+        "admin.ProfileForm": {
+            "type": "object",
+            "required": [
+                "nickname"
+            ],
+            "properties": {
+                "nickname": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 1
+                }
+            }
+        },
         "api.AddressBookForm": {
             "type": "object",
             "properties": {
@@ -1428,6 +1555,40 @@ const docTemplateapi = `{
                 }
             }
         },
+        "api.PeerPayload": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "type": "string"
+                },
+                "can_edit_alias": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "info": {
+                    "$ref": "#/definitions/api.PeerPayloadInfo"
+                },
+                "row_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "api.PeerPayloadInfo": {
+            "type": "object",
+            "properties": {
+                "device_name": {
+                    "type": "string"
+                },
+                "os": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "api.UserPayload": {
             "type": "object",
             "properties": {
@@ -1436,6 +1597,9 @@ const docTemplateapi = `{
                 },
                 "email": {
                     "type": "string"
+                },
+                "id": {
+                    "type": "integer"
                 },
                 "info": {
                     "type": "object",

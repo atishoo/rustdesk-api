@@ -9,12 +9,47 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	apiResp "github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
 )
 
 type Peer struct {
+}
+
+// List 获取当前账号的设备。
+// @Tags 设备
+// @Summary 获取当前账号的设备
+// @Description 仅列出当前账号下可通过设备 ID 唯一定位的设备，管理员也遵循相同范围。
+// @Produce json
+// @Param page query int false "页码"
+// @Param current query int false "未指定 page 时的页码"
+// @Param pageSize query int false "每页数量"
+// @Success 200 {object} response.DataResponse{data=[]apiResp.PeerPayload}
+// @Failure 400,401,500 {object} response.ErrorResponse
+// @Router /peers [get]
+// @Security BearerAuth
+func (p *Peer) List(c *gin.Context) {
+	var q requstform.PeerListQuery
+	if err := c.ShouldBindQuery(&q); err != nil {
+		response.Error(c, err.Error())
+		return
+	}
+	if q.Page == 0 {
+		q.Page = q.Current
+	}
+	u := service.AllService.UserService.CurUser(c)
+	peers, total, err := service.AllService.PeerService.ListAccountPeers(u.Id, q.Page, q.PageSize)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, response.ErrorResponse{Error: response.TranslateMsg(c, "OperationFailed")})
+		return
+	}
+	data := make([]apiResp.PeerPayload, len(peers))
+	for i, peer := range peers {
+		data[i].FromPeer(peer)
+	}
+	c.JSON(http.StatusOK, response.DataResponse{Total: uint(total), Data: data})
 }
 
 // UpdateAlias 更新当前账号设备的别名。

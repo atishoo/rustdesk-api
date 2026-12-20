@@ -123,16 +123,6 @@ description = "Old password error."
 one = "Неправильный старый пароль."
 other = "Неправильный старый пароль."
 
-[DefaultGroup]
-description = "Default group."
-one = "Группа по умолчанию"
-other = "Группа по умолчанию"
-
-[ShareGroup]
-description = "Share group."
-one = "Общая группа"
-other = "Общая группа"
-
 [RegisterClosed]
 description = "Register closed."
 one = "Регистрация закрыта."
@@ -147,11 +137,6 @@ other = "Требуется капча."
 description = "Captcha error."
 one = "Ошибка капчи."
 other = "Ошибка капчи."
-
-[CannotShareToSelf]
-description = "Cannot share to self."
-one = "Нельзя поделиться с собой."
-other = "Нельзя поделиться с собой."
 
 [Banned]
 description = "Banned."

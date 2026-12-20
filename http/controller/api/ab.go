@@ -320,20 +320,10 @@ func (a *Ab) TagDel(c *gin.Context) {
 // @Security BearerAuth
 func (a *Ab) Personal(c *gin.Context) {
 	user := service.AllService.UserService.CurUser(c)
-	/**
-	guid = json['guid'] ?? '',
-	       name = json['name'] ?? '',
-	       owner = json['owner'] ?? '',
-	       note = json['note'] ?? '',
-	       rule = json['rule'] ?? 0;
-	*/
 	guid := a.ComposeGuid(user.GroupId, user.Id, 0)
-	//如果返回了guid，后面的请求会有变化
 	c.JSON(http.StatusOK, gin.H{
-		"guid":  guid,
-		"name":  user.Nickname,
-		"owner": user.Email,
-		"rule":  3,
+		"guid": guid,
+		"name": user.Nickname,
 	})
 }
 
@@ -436,7 +426,12 @@ func (a *Ab) Peers(c *gin.Context) {
 		return
 	}
 
-	al := service.AllService.AddressBookService.ListByUserIdAndCollectionId(uid, cid, 1, 1000)
+	q := requstform.PeerListQuery{PageSize: 1000}
+	if err := c.ShouldBindQuery(&q); err != nil {
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	al := service.AllService.AddressBookService.ListByUserIdAndCollectionId(uid, cid, q.Current, q.PageSize)
 	c.JSON(http.StatusOK, gin.H{
 		"total":            al.Total,
 		"data":             al.AddressBooks,
@@ -572,14 +567,14 @@ func (a *Ab) PeerUpdate(c *gin.Context) {
 		return
 	}
 	//允许的字段
-	allowUp := []string{"password", "hash", "tags", "alias", "username", "hostname", "platform"}
+	allowUp := []string{"hash", "tags", "alias", "note", "username", "hostname", "platform"}
 	//f中的字段如果不在allowUp中，就删除
 	for k := range f {
 		if !utils.InArray(k, allowUp) {
 			delete(f, k)
 		}
 	}
-	for _, key := range []string{"username", "hostname", "platform"} {
+	for _, key := range []string{"note", "username", "hostname", "platform"} {
 		if value, exists := f[key]; exists {
 			if _, ok := value.(string); !ok {
 				response.Error(c, response.TranslateMsg(c, "ParamsError"))

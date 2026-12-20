@@ -43,13 +43,13 @@ This repository provides the Go API and the built-in Web Client. The [management
     - File Transfer Logs
     - Quick access to web client
     - i18n
-    - Share to guest by web client
+    - Create Web Client links for individual devices
     - Server control (some simple official commands [WIKI](https://github.com/lejianwen/rustdesk-api/wiki/Rustdesk-Command))
 - Web Client
     - Automatically obtain API server
     - Automatically obtain ID server and KEY
     - Automatically obtain address book
-    - Visitors are remotely to the device via a temporary sharing link
+    - Recipients sign in to connect to the device specified by a share link
 - CLI
     - Reset admin password
 
@@ -58,7 +58,7 @@ This repository provides the Go API and the built-in Web Client. The [management
 ### API Service
 Basic implementation of the PC client's primary interfaces. Supports the Personal version API.
 
-Configure the deployment API address, then sign in from the client account page. After signing in, use address books to access authorized devices.
+Configure the deployment API address, then sign in from the client account page. `GET /api/peers` lists devices owned by the current account that can be uniquely identified by their device ID. This scope also applies to administrators using the client. Administrators can manage all devices in the management console.
 
 ### IP location
 
@@ -85,9 +85,8 @@ displaying data. Build the console from the companion Web repository. [capylink-
 
 
 1. Administrators can use the sidebar to manage users, devices, address books, and service configuration.
-2. Regular users can view their devices, address books, shares, and login logs.
-
-3. You can directly launch the client or open the Web Client for convenience; you can also create share links, which require the recipient to sign in before using Web Client remote access.
+2. Each account can maintain multiple personal address books and view its own devices, share records, and login logs.
+3. You can launch the client or open the Web Client directly. Share links grant signed-in recipients access to a single device and keep the rest of the address book private.
 4. OAuth support: Currently, `GitHub`, `Google` and `OIDC`  are supported. You need to create an `OAuth App` and configure it in
    the admin panel.
     - For `Google` and `Github`, you don't need to fill the `Issuer` and `Scpoes`

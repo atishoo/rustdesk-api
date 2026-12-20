@@ -18,7 +18,6 @@ type AddressBookForm struct {
 
 type AddressBookFields struct {
 	Username         string   `json:"username" `
-	Password         string   `json:"password" `
 	Hostname         string   `json:"hostname" `
 	Alias            string   `json:"alias" `
 	Platform         string   `json:"platform" `
@@ -28,7 +27,6 @@ type AddressBookFields struct {
 	RdpPort          string   `json:"rdpPort"`
 	RdpUsername      string   `json:"rdpUsername"`
 	Online           bool     `json:"online"`
-	LoginName        string   `json:"loginName" `
 	SameServer       bool     `json:"sameServer"`
 	CollectionId     uint     `json:"collection_id"`
 }
@@ -75,11 +73,11 @@ func (f *AddressBookUpdateForm) ToUpdate(current *model.AddressBook) (*model.Add
 	}
 	var fields []string
 	for key, column := range map[string]string{
-		"id": "id", "username": "username", "password": "password", "hostname": "hostname",
+		"id": "id", "username": "username", "hostname": "hostname",
 		"alias": "alias", "platform": "platform", "tags": "tags", "hash": "hash",
 		"user_id": "user_id", "collection_id": "collection_id", "online": "online",
 		"forceAlwaysRelay": "force_always_relay", "rdpPort": "rdp_port",
-		"rdpUsername": "rdp_username", "loginName": "login_name", "sameServer": "same_server",
+		"rdpUsername": "rdp_username", "sameServer": "same_server",
 	} {
 		if f.includes(key) {
 			fields = append(fields, column)
@@ -96,7 +94,6 @@ func (a AddressBookForm) ToAddressBook() *model.AddressBook {
 		RowId:            a.RowId,
 		Id:               a.Id,
 		Username:         a.Username,
-		Password:         a.Password,
 		Hostname:         a.Hostname,
 		Alias:            a.Alias,
 		Platform:         a.Platform,
@@ -107,7 +104,6 @@ func (a AddressBookForm) ToAddressBook() *model.AddressBook {
 		RdpPort:          a.RdpPort,
 		RdpUsername:      a.RdpUsername,
 		Online:           a.Online,
-		LoginName:        a.LoginName,
 		SameServer:       a.SameServer,
 		CollectionId:     a.CollectionId,
 	}
@@ -165,9 +161,6 @@ type AddressBookCollectionQuery struct {
 	PageQuery
 }
 
-type AddressBookCollectionSimpleListQuery struct {
-	UserIds []uint `form:"user_ids"`
-}
 type BatchCreateFromPeersForm struct {
 	CollectionId uint     `json:"collection_id"`
 	PeerIds      []uint   `json:"peer_ids"`

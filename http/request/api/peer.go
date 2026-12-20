@@ -34,6 +34,12 @@ type PeerForm struct {
 	Version  string               `json:"version"`
 }
 
+type PeerListQuery struct {
+	Page     uint `form:"page"`
+	Current  uint `form:"current"`
+	PageSize uint `form:"pageSize"`
+}
+
 type PeerAliasForm struct {
 	RowId uint    `json:"row_id"`
 	Alias *string `json:"alias"`
@@ -63,9 +69,9 @@ func (pabf *PersonalAddressBookForm) ToAddressBook() *model.AddressBook {
 		RowId:            pabf.RowId,
 		Id:               pabf.Id,
 		Username:         pabf.Username,
-		Password:         pabf.Password,
 		Hostname:         pabf.Hostname,
 		Alias:            pabf.Alias,
+		Note:             pabf.Note,
 		Platform:         pabf.Platform,
 		Tags:             pabf.Tags,
 		Hash:             pabf.Hash,
@@ -74,7 +80,6 @@ func (pabf *PersonalAddressBookForm) ToAddressBook() *model.AddressBook {
 		RdpPort:          pabf.RdpPort,
 		RdpUsername:      pabf.RdpUsername,
 		Online:           pabf.Online,
-		LoginName:        pabf.LoginName,
 		SameServer:       pabf.SameServer,
 	}
 }

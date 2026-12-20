@@ -28,29 +28,14 @@ func (id *AddressBookTarget) UnmarshalText(text []byte) error {
 	return nil
 }
 
-// final String id;
-// String hash; // personal ab hash password
-// String password; // shared ab password
-// String username; // pc username
-// String hostname;
-// String platform;
-// String alias;
-// List<dynamic> tags;
-// bool forceAlwaysRelay = false;
-// String rdpPort;
-// String rdpUsername;
-// bool online = false;
-// String loginName; //login username
-// bool? sameServer;
-
-// AddressBook 有些字段是Personal才会上传的
+// AddressBook 记录个人地址簿中的完整连接目标和设备资料。
 type AddressBook struct {
 	RowId            uint                   `gorm:"primaryKey" json:"row_id"`
 	Id               AddressBookTarget      `json:"id" gorm:"default:0;not null;index:,length:256;comment:地址簿中的完整连接目标"`
 	Username         string                 `json:"username" gorm:"default:'';not null;"`
-	Password         string                 `json:"password" gorm:"default:'';not null;"`
 	Hostname         string                 `json:"hostname" gorm:"default:'';not null;"`
 	Alias            string                 `json:"alias" gorm:"default:'';not null;"`
+	Note             string                 `json:"note" gorm:"type:text;not null;comment:用户为个人地址簿设备填写的备注"`
 	Platform         string                 `json:"platform" gorm:"default:'';not null;"`
 	Tags             custom_types.AutoJson  `json:"tags" gorm:"not null;" swaggertype:"array,string"`
 	Hash             string                 `json:"hash" gorm:"default:'';not null;"`
@@ -59,7 +44,6 @@ type AddressBook struct {
 	RdpPort          string                 `json:"rdpPort" gorm:"default:'';not null;"`
 	RdpUsername      string                 `json:"rdpUsername" gorm:"default:'';not null;"`
 	Online           bool                   `json:"online" gorm:"default:0;not null;"`
-	LoginName        string                 `json:"loginName" gorm:"default:'';not null;"`
 	SameServer       bool                   `json:"sameServer" gorm:"default:0;not null;"`
 	CollectionId     uint                   `json:"collection_id" gorm:"default:0;not null;index"`
 	Collection       *AddressBookCollection `json:"collection,omitempty"`

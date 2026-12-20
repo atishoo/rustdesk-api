@@ -21,7 +21,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm/clause"
 )
@@ -304,7 +303,6 @@ func CreateDatabaseSchema() error {
 		&model.Tag{},
 		&model.AddressBook{},
 		&model.Peer{},
-		&model.Group{},
 		&model.UserThird{},
 		&model.Oauth{},
 		&model.LoginLog{},
@@ -426,24 +424,5 @@ func CreateDatabaseSchema() error {
 	if err := global.DB.Create(&model.Version{Version: DatabaseVersion}).Error; err != nil {
 		return err
 	}
-	//首次安装只创建默认分组，首个管理员由邮箱注册流程创建。
-	localizer := global.Localizer("")
-	defaultGroup, _ := localizer.LocalizeMessage(&i18n.Message{
-		ID: "DefaultGroup",
-	})
-	group := &model.Group{
-		Name: defaultGroup,
-		Type: model.GroupTypeDefault,
-	}
-	service.AllService.GroupService.Create(group)
-
-	shareGroup, _ := localizer.LocalizeMessage(&i18n.Message{
-		ID: "ShareGroup",
-	})
-	groupShare := &model.Group{
-		Name: shareGroup,
-		Type: model.GroupTypeShare,
-	}
-	service.AllService.GroupService.Create(groupShare)
 	return nil
 }

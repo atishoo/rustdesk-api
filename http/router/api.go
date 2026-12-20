@@ -81,6 +81,7 @@ func ApiInit(g *gin.Engine) {
 	frg.Use(middleware.RustAuth())
 	{
 		peer := &api.Peer{}
+		frg.GET("/peers", peer.List)
 		frg.PUT("/peer/alias", peer.UpdateAlias)
 		credential := frg.Group("/device-credential", middleware.DeviceCredentialTransport())
 		credential.PUT("", peer.DeviceCredential)
@@ -90,16 +91,13 @@ func ApiInit(g *gin.Engine) {
 	{
 		u := &api.User{}
 		frg.GET("/user/info", u.Info)
-		frg.POST("/currentUser", u.Info)
+		frg.PUT("/user/profile", u.UpdateProfile)
+		frg.POST("/user/change-password", u.ChangePassword)
+		frg.POST("/currentUser", u.CurrentUser)
 	}
 	{
 		l := &api.Login{}
 		frg.POST("/logout", l.Logout)
-	}
-	{
-		gr := &api.Group{}
-		frg.GET("/users", gr.Users)
-		frg.GET("/peers", gr.Peers)
 	}
 
 	{

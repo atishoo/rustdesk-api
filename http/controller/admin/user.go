@@ -10,7 +10,6 @@ import (
 	adResp "github.com/lejianwen/rustdesk-api/v2/http/response/admin"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"gorm.io/gorm"
 	"strconv"
 )
@@ -323,15 +322,11 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 		return
 	}
 	u := service.AllService.UserService.CurUser(c)
-	// Verify the old password only when the account already has one set
-	if !service.AllService.UserService.IsPasswordEmptyByUser(u) {
-		ok, _, err := utils.VerifyPassword(u.Password, f.OldPassword)
-		if err != nil || !ok {
-			response.Fail(c, 101, response.TranslateMsg(c, "OldPasswordError"))
-			return
-		}
+	err := service.AllService.UserService.ChangeOwnPassword(u, f.OldPassword, f.NewPassword)
+	if err == service.ErrOldPassword {
+		response.Fail(c, 101, response.TranslateMsg(c, err.Error()))
+		return
 	}
-	err := service.AllService.UserService.UpdatePassword(u, f.NewPassword)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return

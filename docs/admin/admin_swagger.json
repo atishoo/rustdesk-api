@@ -5171,14 +5171,8 @@
                 "id": {
                     "type": "string"
                 },
-                "loginName": {
-                    "type": "string"
-                },
                 "online": {
                     "type": "boolean"
-                },
-                "password": {
-                    "type": "string"
                 },
                 "platform": {
                     "type": "string"
@@ -5515,14 +5509,8 @@
                 "id": {
                     "type": "string"
                 },
-                "loginName": {
-                    "type": "string"
-                },
                 "online": {
                     "type": "boolean"
-                },
-                "password": {
-                    "type": "string"
                 },
                 "platform": {
                     "type": "string"
@@ -5705,9 +5693,6 @@
                 "email": {
                     "type": "string",
                     "maxLength": 254
-                },
-                "group_id": {
-                    "type": "integer"
                 },
                 "id": {
                     "type": "integer"
@@ -5961,14 +5946,8 @@
                 "id": {
                     "type": "string"
                 },
-                "loginName": {
-                    "type": "string"
-                },
                 "online": {
                     "type": "boolean"
-                },
-                "password": {
-                    "type": "string"
                 },
                 "platform": {
                     "type": "string"
@@ -6615,9 +6594,6 @@
                 },
                 "email": {
                     "type": "string"
-                },
-                "group_id": {
-                    "type": "integer"
                 },
                 "id": {
                     "type": "integer"

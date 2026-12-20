@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-sql-driver/mysql"
@@ -14,6 +15,11 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+)
+
+var (
+	ErrInvalidNickname = errors.New("InvalidNickname")
+	ErrOldPassword     = errors.New("OldPasswordError")
 )
 
 type UserService struct {
@@ -218,6 +224,36 @@ func (us *UserService) CurUser(c *gin.Context) *model.User {
 	return u
 }
 
+// AccountOverview uses the same device visibility and personal book as the desktop lists.
+func (us *UserService) AccountOverview(user *model.User) (map[string]interface{}, error) {
+	var devices, entries, tags int64
+	peers := uniquePeerIDs(DB.Model(&model.Peer{}).Where("peers.user_id = ?", user.Id))
+	if err := peers.Count(&devices).Error; err != nil {
+		return nil, err
+	}
+	if err := DB.Model(&model.AddressBook{}).Where("user_id = ? AND collection_id = 0", user.Id).Count(&entries).Error; err != nil {
+		return nil, err
+	}
+	if err := tagsForAccount(DB, user.Id).Count(&tags).Error; err != nil {
+		return nil, err
+	}
+	var logins []struct {
+		CreatedAt  time.Time `json:"created_at"`
+		Platform   string    `json:"platform"`
+		IpLocation string    `json:"ip_location"`
+		Client     string    `json:"client"`
+	}
+	if err := DB.Model(&model.LoginLog{}).Select("created_at, platform, ip_location, client").
+		Where("user_id = ? AND is_deleted = ?", user.Id, model.IsDeletedNo).
+		Order("id DESC").Limit(5).Find(&logins).Error; err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{
+		"devices": devices, "entries": entries, "tags": tags,
+		"password_set": user.Password != "", "recent_logins": logins,
+	}, nil
+}
+
 func (us *UserService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.UserList) {
 	res = &model.UserList{}
 	res.Page = int64(page)
@@ -270,27 +306,6 @@ func (us *UserService) AdjustPoints(ctx context.Context, id uint, delta int64) e
 
 func (us *UserService) ListByIds(ids []uint) (res []*model.User) {
 	DB.Where("id in ?", ids).Find(&res)
-	return res
-}
-
-// ListByGroupId 根据组id取用户列表
-func (us *UserService) ListByGroupId(groupId, page, pageSize uint) (res *model.UserList) {
-	res = us.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("group_id = ?", groupId)
-	})
-	return
-}
-
-// ListIdsByGroupId 根据组id取用户id列表
-func (us *UserService) ListIdsByGroupId(groupId uint) (ids []uint) {
-	DB.Model(&model.User{}).Where("group_id = ?", groupId).Pluck("id", &ids)
-	return ids
-
-}
-
-// ListIdentitiesByGroupId 根据组 ID 取用户身份及展示信息。
-func (us *UserService) ListIdentitiesByGroupId(groupId uint) (res []*model.User) {
-	DB.Model(&model.User{}).Where("group_id = ?", groupId).Select("id, email, nickname, avatar").Find(&res)
 	return res
 }
 
@@ -468,8 +483,8 @@ func (us *UserService) Update(u *model.User, fields ...string) error {
 			}
 		case "nickname":
 			u.Nickname = strings.TrimSpace(u.Nickname)
-			if u.Nickname == "" {
-				return errors.New("nickname is required")
+			if n := utf8.RuneCountInString(u.Nickname); n < 1 || n > 32 {
+				return ErrInvalidNickname
 			}
 		}
 	}
@@ -505,22 +520,38 @@ func (us *UserService) Update(u *model.User, fields ...string) error {
 	})
 }
 
-// FlushToken 清空token
-func (us *UserService) FlushToken(u *model.User) error {
-	return DB.Where("user_id = ?", u.Id).Delete(&model.UserToken{}).Error
+// ChangeOwnPassword 验证当前账号已设置的本地密码，首次设置无需旧密码。
+func (us *UserService) ChangeOwnPassword(u *model.User, oldPassword, newPassword string) error {
+	if u.Password != "" {
+		ok, _, err := utils.VerifyPassword(u.Password, oldPassword)
+		if err != nil || !ok {
+			return ErrOldPassword
+		}
+	}
+	return us.UpdatePassword(u, newPassword)
 }
 
-// UpdatePassword 更新密码
+// UpdatePassword 在同一个事务中更新密码并撤销该账号的所有会话。
 func (us *UserService) UpdatePassword(u *model.User, password string) error {
 	hash, err := encryptPassword(password)
 	if err != nil {
 		return err
 	}
-	if err := DB.Model(u).Update("password", hash).Error; err != nil {
-		return err
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		// 验证旧密码后，不能覆盖另一个请求刚设置的新密码。
+		result := tx.Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).Update("password", hash)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected != 1 {
+			return ErrOldPassword
+		}
+		return tx.Where("user_id = ?", u.Id).Delete(&model.UserToken{}).Error
+	})
+	if err == nil {
+		u.Password = hash
 	}
-	u.Password = hash
-	return us.FlushToken(u)
+	return err
 }
 
 // IsAdmin 是否管理员
@@ -669,20 +700,6 @@ func (us *UserService) UserThirdInfo(userId uint, op string) *model.UserThird {
 	ut := &model.UserThird{}
 	DB.Where("user_id = ? and op = ?", userId, op).First(ut)
 	return ut
-}
-
-// IsPasswordEmptyById 根据用户id判断密码是否为空，主要用于第三方登录的自动注册
-func (us *UserService) IsPasswordEmptyById(id uint) bool {
-	u := &model.User{}
-	if DB.Where("id = ?", id).First(u).Error != nil {
-		return false
-	}
-	return u.Password == ""
-}
-
-// IsPasswordEmptyByUser 判断密码是否为空，主要用于第三方登录的自动注册
-func (us *UserService) IsPasswordEmptyByUser(u *model.User) bool {
-	return us.IsPasswordEmptyById(u.Id)
 }
 
 func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *model.UserTokenList {
