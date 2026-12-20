@@ -289,7 +289,7 @@ Set `CAPYLINK_API_SERVER` to the public URL used by browsers and native clients,
 
 When Web and the API run on separate hosts, set `CAPYLINK_API_UPSTREAM=10.0.0.8:21114` in the Web Compose `.env` file or container environment, replacing the example with the API's internal host and port. For a same-origin deployment, build Web with `VITE_API_BASE_URL=/`.
 
-For direct cross-origin requests, expose the API separately. The default Compose file publishes only the Web port. Set `CAPYLINK_API_SERVER=https://api.example.com` and `CAPYLINK_ADMIN_URL=https://console.example.com/_admin/` in `.env`, then build Web with `VITE_API_BASE_URL=https://api.example.com`. See [Web API address configuration](https://github.com/atishoo/rustdesk-web/blob/ultrapro/README.md#api-地址配置).
+For direct cross-origin requests, expose the API separately. The default Compose file publishes only the Web port. Set `CAPYLINK_API_SERVER=https://api.example.com` and `CAPYLINK_ADMIN_URL=https://console.example.com/_admin/` in `.env`, then build Web with `VITE_API_BASE_URL=https://api.example.com`. See [Web API address configuration](https://github.com/atishoo/rustdesk-web#api-地址配置).
 
 The API trusts only the Web container’s fixed IP. If the default `172.30.211.0/24` subnet conflicts, set `CAPYLINK_NETWORK_PREFIX` to another prefix such as `172.25.10`. A separate gateway can also route `/`, `/_admin` and the `/_admin/` subtree to Web and all other requests directly to the API. In that setup, set the API's `gin.trust-proxy` to the gateway address.
 

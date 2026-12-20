@@ -325,7 +325,7 @@ CAPYLINK_API_CAPYLINK_KEY=替换为独立hbbs的完整公钥
 
 Web 与 API 分机部署时，在 Web 的 Compose `.env` 或容器环境中设置 `CAPYLINK_API_UPSTREAM=10.0.0.8:21114`，替换为 API 的内网主机和端口。使用同源反代时，构建 Web 前设置 `VITE_API_BASE_URL=/`。
 
-控制台和 Canvas 网页远程均支持跨域直连。需另行对外提供 API 地址，配套 Compose 默认只发布 Web 端口。在 `.env` 设置 `CAPYLINK_API_SERVER=https://api.example.com` 和 `CAPYLINK_ADMIN_URL=https://console.example.com/_admin/`，构建 Web 时设置 `VITE_API_BASE_URL=https://api.example.com`。详见 [Web 的 API 地址配置](https://github.com/atishoo/rustdesk-web/blob/ultrapro/README.md#api-地址配置)。
+控制台和 Canvas 网页远程均支持跨域直连。需另行对外提供 API 地址，配套 Compose 默认只发布 Web 端口。在 `.env` 设置 `CAPYLINK_API_SERVER=https://api.example.com` 和 `CAPYLINK_ADMIN_URL=https://console.example.com/_admin/`，构建 Web 时设置 `VITE_API_BASE_URL=https://api.example.com`。详见 [Web 的 API 地址配置](https://github.com/atishoo/rustdesk-web#api-地址配置)。
 
 API 只信任 Web 容器的固定地址。默认网段为 `172.30.211.0/24`，如有冲突可设置 `CAPYLINK_NETWORK_PREFIX`，例如 `172.25.10`。使用自有网关时，也可只将 `/`、`/_admin` 和 `/_admin/` 下的请求交给 Web，其余请求直接交给 API，并将 API 的 `gin.trust-proxy` 设为实际网关地址。
 
