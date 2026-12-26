@@ -6,34 +6,23 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 )
 
-func TestComputerUseTransportRequiresHTTPS(t *testing.T) {
-	previousProxies := global.Config.Gin.TrustProxy
-	t.Cleanup(func() { global.Config.Gin.TrustProxy = previousProxies })
-	global.Config.Gin.TrustProxy = "192.0.2.5"
+func TestComputerUseTransport(t *testing.T) {
 	engine := gin.New()
 	engine.POST("/poll", ComputerUseTransport(), func(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 	})
-	for _, test := range []struct {
-		name, scheme, remote, forwarded string
-		status                          int
-	}{
-		{"plain HTTP", "http", "192.0.2.5:1234", "http", http.StatusForbidden},
-		{"untrusted forwarded header", "http", "192.0.2.6:1234", "https", http.StatusForbidden},
-		{"trusted TLS proxy", "http", "192.0.2.5:1234", "https", http.StatusNoContent},
-		{"direct TLS", "https", "192.0.2.6:1234", "", http.StatusNoContent},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, test.scheme+"://capylink.example/poll", nil)
-			req.RemoteAddr = test.remote
-			req.Header.Set("X-Forwarded-Proto", test.forwarded)
+	for _, scheme := range []string{"http", "https"} {
+		t.Run(scheme, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodPost, scheme+"://capylink.example/poll", nil)
 			response := httptest.NewRecorder()
 			engine.ServeHTTP(response, req)
-			if response.Code != test.status {
-				t.Fatalf("got HTTP %d, want HTTP %d", response.Code, test.status)
+			if response.Code != http.StatusNoContent {
+				t.Fatalf("got HTTP %d, want HTTP %d", response.Code, http.StatusNoContent)
+			}
+			if response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("unexpected Cache-Control: %q", response.Header().Get("Cache-Control"))
 			}
 		})
 	}

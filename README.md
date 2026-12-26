@@ -65,7 +65,7 @@
 
 配置本部署的 API 地址后，在客户端账户页面登录。客户端通过 `GET /api/peers` 获取当前账号下可按设备 ID 唯一定位的设备。此接口对管理员同样生效。管理员可在管理控制台管理全站设备。
 
-远程 Computer Use 的 HTTPS 配置、设备登记和真机验收见 [远程 Computer Use](docs/COMPUTER-USE-ZH.md)。
+远程 Computer Use 支持 HTTP 和 HTTPS，推荐使用 HTTPS。部署、设备登记和真机验收见 [远程 Computer Use](docs/COMPUTER-USE-ZH.md)。
 
 ### IP 归属地
 

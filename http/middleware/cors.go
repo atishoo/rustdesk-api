@@ -1,7 +1,6 @@
 package middleware
 
 import (
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -12,23 +11,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"golang.org/x/net/idna"
 )
-
-func isTrustedProxy(remoteAddr string) bool {
-	host, _, err := net.SplitHostPort(remoteAddr)
-	if err != nil {
-		return false
-	}
-	addr := net.ParseIP(host)
-	for _, proxy := range global.Config.Gin.TrustedProxies() {
-		if ip := net.ParseIP(proxy); ip != nil && ip.Equal(addr) {
-			return true
-		}
-		if _, network, err := net.ParseCIDR(proxy); err == nil && network.Contains(addr) {
-			return true
-		}
-	}
-	return false
-}
 
 func DeviceCredentialTransport() gin.HandlerFunc {
 	return func(c *gin.Context) {
