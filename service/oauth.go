@@ -176,7 +176,7 @@ func (os *OauthService) BeginAuth(op string) (error error, state, verifier, nonc
 		if op != model.OauthTypeWebauth || !Config.App.WebSso {
 			return errors.New("ConfigNotFound"), "", "", "", ""
 		}
-		url = Config.App.AdminURL + "#/oauth/" + state
+		url = AdminPageURL(Config.App.AdminURL, "oauth/"+state)
 		return nil, state, verifier, nonce, url
 	}
 	err, oauthInfo, oauthConfig, _ := os.GetOauthConfig(op)
@@ -244,6 +244,10 @@ func (os *OauthService) LinuxdoProvider() *oidc.Provider {
 		JWKSURL:       "",
 		Algorithms:    nil,
 	}).NewProvider(context.Background())
+}
+
+func AdminPageURL(base, path string) string {
+	return strings.TrimRight(base, "/") + "/" + path
 }
 
 func OauthRedirectURL() string {

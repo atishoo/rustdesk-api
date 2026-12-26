@@ -217,7 +217,7 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 		return
 	}
 	if f.Op == model.OauthTypeWebauth {
-		url = f.RedirectURL + "#/oauth/" + state
+		url = service.AdminPageURL(f.RedirectURL, "oauth/"+state)
 	}
 	ticket := ""
 	if f.Op == model.OauthTypeWebauth {

@@ -276,7 +276,7 @@ func (o *Oauth) OauthCallback(c *gin.Context) {
 				if webAdmin {
 					console = oauthCache.RedirectURL
 				}
-				c.Redirect(http.StatusFound, console+"#/oauth/bind/"+cacheKey)
+				c.Redirect(http.StatusFound, service.AdminPageURL(console, "oauth/bind/"+cacheKey))
 				return
 			}
 
@@ -307,7 +307,7 @@ func (o *Oauth) OauthCallback(c *gin.Context) {
 			return
 		}
 		if webAdmin {
-			c.Redirect(http.StatusFound, confirmed.RedirectURL+"#/login?oidc_ticket="+confirmed.Ticket)
+			c.Redirect(http.StatusFound, service.AdminPageURL(confirmed.RedirectURL, "login?oidc_ticket="+confirmed.Ticket))
 			return
 		}
 		c.HTML(http.StatusOK, "oauth_success.html", gin.H{
@@ -324,7 +324,7 @@ func (o *Oauth) OauthCallback(c *gin.Context) {
 }
 
 func oauthBindResult(c *gin.Context, redirectURL, message string) {
-	target := redirectURL + "#/my/oauth"
+	target := service.AdminPageURL(redirectURL, "my/oauth")
 	if message != "BindSuccess" {
 		target += "?binding_error=1"
 	}
