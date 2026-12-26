@@ -187,7 +187,7 @@ func (ps *PeerService) ReportSystemInfo(peer *model.Peer) error {
 			return err
 		}
 		// Keep the upsert's device row lock while checking for active sessions.
-		if err := tx.Omit("user_id", "identity_confirmed").Clauses(clause.OnConflict{
+		if err := tx.Omit("user_id", "identity_confirmed", "computer_use_public_key").Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "id"}, {Name: "uuid"}},
 			DoUpdates: clause.Assignments(updates),
 		}).Create(peer).Error; err != nil {

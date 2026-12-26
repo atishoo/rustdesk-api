@@ -47,6 +47,7 @@ type Peer struct {
 	LastOnlineIpLocation string                `json:"last_online_ip_location" gorm:"default:'';not null;comment:设备最近心跳IP写入时的归属地"` // 设备最近心跳 IP 写入时的归属地。
 	Alias                *string               `json:"alias" gorm:"default:'';not null;index"`
 	Tags                 custom_types.AutoJson `json:"tags" gorm:"not null;default:'[]';comment:设备个性化标签" swaggertype:"array,string"`
+	ComputerUsePublicKey string                `json:"-" gorm:"size:44;default:'';not null;comment:设备首次认证轮询绑定的 Ed25519 公钥（Base64）"`
 	IdentityConfirmed    bool                  `json:"-" gorm:"default:false;not null;comment:设备标识曾由 App 认证登录关联"`
 	AmbiguousID          *bool                 `json:"ambiguous_id,omitempty" gorm:"->;-:migration"` // 仅凭 ID 无法定位到此设备，仅在设备列表返回
 	DirectTarget         bool                  `json:"direct_target,omitempty" gorm:"-"`             // 裸 IP 或域名端口直连目标，仅在控制台列表返回。

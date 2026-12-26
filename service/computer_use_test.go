@@ -13,18 +13,20 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/lejianwen/rustdesk-api/v2/model"
 )
+
+var computerUseTestTarget = ComputerUseTarget{UserID: 1, DeviceID: "device", DeviceUUID: "uuid"}
 
 func TestComputerUseQueueRoundTrip(t *testing.T) {
 	queue := newComputerUseQueue()
-	deviceID, deviceUUID := model.DeviceIdentity("device"), model.DeviceIdentity("uuid")
+
 	request := json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
 	response := json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)
 
+	submitted := queue.changed
 	result := make(chan json.RawMessage, 1)
 	go func() {
-		got, err := queue.submit(context.Background(), deviceID, deviceUUID, "caller", "token", request)
+		got, err := queue.submit(context.Background(), computerUseTestTarget, "caller", "token", request)
 		if err != nil {
 			t.Errorf("submit: %v", err)
 			return
@@ -34,15 +36,27 @@ func TestComputerUseQueueRoundTrip(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
+	select {
+	case <-submitted:
+	case <-ctx.Done():
+		t.Fatal("request was not queued")
+	}
+	previous := computerUseTestTarget
+	previous.UserID++
+	stale, stop := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer stop()
+	if task, err := queue.poll(stale, previous, uuid.New()); task != nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("previous account could claim the task")
+	}
 	workerID := uuid.New()
-	pending, err := queue.poll(ctx, deviceID, deviceUUID, workerID)
+	pending, err := queue.poll(ctx, computerUseTestTarget, workerID)
 	if err != nil {
 		t.Fatalf("poll: %v", err)
 	}
 	if pending == nil || pending.ID == "" || string(pending.Payload) != string(request) {
 		t.Fatalf("unexpected pending request: %#v", pending)
 	}
-	if err := queue.complete(deviceID, deviceUUID, workerID, pending.ID, response); err != nil {
+	if err := queue.complete(computerUseTestTarget, workerID, pending.ID, response); err != nil {
 		t.Fatalf("complete: %v", err)
 	}
 	select {
@@ -57,7 +71,7 @@ func TestComputerUseQueueRoundTrip(t *testing.T) {
 
 func TestComputerUseQueueRejectsInvalidPayloadAndStaleResult(t *testing.T) {
 	queue := newComputerUseQueue()
-	if _, err := queue.submit(context.Background(), "device", "uuid", "caller", "token", json.RawMessage(`{}`)); err == nil {
+	if _, err := queue.submit(context.Background(), computerUseTestTarget, "caller", "token", json.RawMessage(`{}`)); err == nil {
 		t.Fatal("invalid MCP request was accepted")
 	}
 	for _, request := range []string{
@@ -69,11 +83,11 @@ func TestComputerUseQueueRejectsInvalidPayloadAndStaleResult(t *testing.T) {
 		`{"jsonrpc":"2.0","id":1.00000000000000001,"method":"ping"}`,
 		`{"jsonrpc":"2.0","id":1e-400,"method":"ping"}`,
 	} {
-		if _, err := queue.submit(context.Background(), "device", "uuid", "caller", "token", json.RawMessage(request)); !errors.Is(err, ErrComputerUseInvalid) {
+		if _, err := queue.submit(context.Background(), computerUseTestTarget, "caller", "token", json.RawMessage(request)); !errors.Is(err, ErrComputerUseInvalid) {
 			t.Fatalf("invalid JSON-RPC id was accepted: %s, error=%v", request, err)
 		}
 	}
-	if err := queue.complete("device", "uuid", uuid.New(), "missing", json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != ErrComputerUseNotFound {
+	if err := queue.complete(computerUseTestTarget, uuid.New(), "missing", json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != ErrComputerUseNotFound {
 		t.Fatalf("unexpected stale result error: %v", err)
 	}
 }
@@ -81,14 +95,19 @@ func TestComputerUseQueueRejectsInvalidPayloadAndStaleResult(t *testing.T) {
 func TestComputerUseDesktopIsOnlineOnlyAfterRecentPoll(t *testing.T) {
 	queue := newComputerUseQueue()
 	now := time.Now()
-	if queue.online("device", "uuid", now) {
+	if queue.online(computerUseTestTarget, now) {
 		t.Fatal("desktop was online without a poll")
 	}
-	queue.recordPoll("device", "uuid", now)
-	if !queue.online("device", "uuid", now.Add(computerUsePollTimeout)) {
+	queue.recordPoll(computerUseTestTarget, now)
+	other := computerUseTestTarget
+	other.UserID++
+	if queue.online(other, now) {
+		t.Fatal("poll leaked across accounts")
+	}
+	if !queue.online(computerUseTestTarget, now.Add(computerUsePollTimeout)) {
 		t.Fatal("recent poll did not mark the desktop online")
 	}
-	if queue.online("device", "uuid", now.Add(computerUseOnlineWindow)) {
+	if queue.online(computerUseTestTarget, now.Add(computerUseOnlineWindow)) {
 		t.Fatal("expired poll still marked the desktop online")
 	}
 }
@@ -99,19 +118,19 @@ func TestComputerUseDispatchUsesCallerDeadline(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := queue.submit(ctx, "device", "uuid", "caller", "token", json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+		_, err := queue.submit(ctx, computerUseTestTarget, "caller", "token", json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 		done <- err
 	}()
-	delivery, err := queue.poll(ctx, "device", "uuid", uuid.New())
+	delivery, err := queue.poll(ctx, computerUseTestTarget, uuid.New())
 	if err != nil || delivery == nil {
 		t.Fatalf("poll: %v", err)
 	}
 	deadline, _ := ctx.Deadline()
-	if got := queue.deliveryDeadline("device", "uuid", delivery); !got.Equal(deadline) {
+	if got := queue.deliveryDeadline(computerUseTestTarget, delivery); !got.Equal(deadline) {
 		t.Fatalf("dispatch deadline = %v, want caller deadline %v", got, deadline)
 	}
 	cancel()
-	if got := queue.deliveryDeadline("device", "uuid", delivery); !got.IsZero() {
+	if got := queue.deliveryDeadline(computerUseTestTarget, delivery); !got.IsZero() {
 		t.Fatalf("disconnected caller still dispatchable: %v", got)
 	}
 	if err := <-done; !errors.Is(err, context.Canceled) {
@@ -181,15 +200,15 @@ func TestComputerUseQueueMatchesEquivalentResponseID(t *testing.T) {
 	request := json.RawMessage(`{"jsonrpc":"2.0","id":"\u0061","method":"ping"}`)
 	result := make(chan error, 1)
 	go func() {
-		_, err := queue.submit(context.Background(), "device", "uuid", "caller", "token", request)
+		_, err := queue.submit(context.Background(), computerUseTestTarget, "caller", "token", request)
 		result <- err
 	}()
 	workerID := uuid.New()
-	pending, err := queue.poll(context.Background(), "device", "uuid", workerID)
+	pending, err := queue.poll(context.Background(), computerUseTestTarget, workerID)
 	if err != nil || pending == nil {
 		t.Fatalf("poll: request=%#v error=%v", pending, err)
 	}
-	if err := queue.complete("device", "uuid", workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":"a","result":{}}`)); err != nil {
+	if err := queue.complete(computerUseTestTarget, workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":"a","result":{}}`)); err != nil {
 		t.Fatalf("complete equivalent response: %v", err)
 	}
 	select {
@@ -207,18 +226,18 @@ func TestComputerUseQueueRejectsMismatchedResponseID(t *testing.T) {
 	request := json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
 	result := make(chan error, 1)
 	go func() {
-		_, err := queue.submit(context.Background(), "device", "uuid", "caller", "token", request)
+		_, err := queue.submit(context.Background(), computerUseTestTarget, "caller", "token", request)
 		result <- err
 	}()
 	workerID := uuid.New()
-	pending, err := queue.poll(context.Background(), "device", "uuid", workerID)
+	pending, err := queue.poll(context.Background(), computerUseTestTarget, workerID)
 	if err != nil || pending == nil {
 		t.Fatalf("poll: request=%#v error=%v", pending, err)
 	}
-	if err := queue.complete("device", "uuid", workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":2,"result":{}}`)); !errors.Is(err, ErrComputerUseInvalid) {
+	if err := queue.complete(computerUseTestTarget, workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":2,"result":{}}`)); !errors.Is(err, ErrComputerUseInvalid) {
 		t.Fatalf("unexpected mismatched response error: %v", err)
 	}
-	if err := queue.complete("device", "uuid", workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != nil {
+	if err := queue.complete(computerUseTestTarget, workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != nil {
 		t.Fatalf("complete matching response: %v", err)
 	}
 	select {
@@ -235,20 +254,20 @@ func TestComputerUseQueueKeepsDeliveryAvailableUntilCompletion(t *testing.T) {
 	queue := newComputerUseQueue()
 	request := json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
 	go func() {
-		_, _ = queue.submit(context.Background(), "device", "uuid", "caller", "token", request)
+		_, _ = queue.submit(context.Background(), computerUseTestTarget, "caller", "token", request)
 	}()
 	workerID := uuid.New()
-	first, err := queue.poll(context.Background(), "device", "uuid", workerID)
+	first, err := queue.poll(context.Background(), computerUseTestTarget, workerID)
 	if err != nil || first == nil {
 		t.Fatalf("first poll: request=%#v error=%v", first, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	second, err := queue.poll(ctx, "device", "uuid", workerID)
+	second, err := queue.poll(ctx, computerUseTestTarget, workerID)
 	if err != nil || second == nil || second.ID != first.ID {
 		t.Fatalf("retry poll did not recover the request: request=%#v error=%v", second, err)
 	}
-	if err := queue.complete("device", "uuid", workerID, first.ID, json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != nil {
+	if err := queue.complete(computerUseTestTarget, workerID, first.ID, json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != nil {
 		t.Fatalf("complete recovered request: %v", err)
 	}
 }
@@ -258,18 +277,18 @@ func TestComputerUseQueueCanCancelARejectedDelivery(t *testing.T) {
 	request := json.RawMessage(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
 	result := make(chan error, 1)
 	go func() {
-		_, err := queue.submit(context.Background(), "device", "uuid", "caller", "token", request)
+		_, err := queue.submit(context.Background(), computerUseTestTarget, "caller", "token", request)
 		result <- err
 	}()
 	workerID := uuid.New()
-	pending, err := queue.poll(context.Background(), "device", "uuid", workerID)
+	pending, err := queue.poll(context.Background(), computerUseTestTarget, workerID)
 	if err != nil || pending == nil {
 		t.Fatalf("poll: request=%#v error=%v", pending, err)
 	}
-	if err := queue.cancel("device", "uuid", workerID, pending.ID, ErrComputerUseCanceled); err != nil {
+	if err := queue.cancel(computerUseTestTarget, workerID, pending.ID, ErrComputerUseCanceled); err != nil {
 		t.Fatalf("cancel: %v", err)
 	}
-	if err := queue.complete("device", "uuid", workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != ErrComputerUseNotFound {
+	if err := queue.complete(computerUseTestTarget, workerID, pending.ID, json.RawMessage(`{"jsonrpc":"2.0","id":1,"result":{}}`)); err != ErrComputerUseNotFound {
 		t.Fatalf("cancelled request was still completable: %v", err)
 	}
 	select {

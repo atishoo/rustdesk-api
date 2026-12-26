@@ -17,8 +17,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/model"
+	"gorm.io/gorm"
 )
 
 var (
@@ -27,7 +27,7 @@ var (
 	ErrComputerUseForbidden   = errors.New("computer use access denied")
 	ErrComputerUseNotFound    = errors.New("computer use request not found")
 	ErrComputerUseCanceled    = errors.New("computer use request canceled")
-	ErrComputerUseUnavailable = errors.New("computer use request queue is unavailable")
+	ErrComputerUseUnavailable = errors.New("computer use service is unavailable")
 	ErrComputerUseInvalid     = errors.New("invalid computer use payload")
 )
 
@@ -70,17 +70,23 @@ type computerUseCompletion struct {
 	err      error
 }
 
+type ComputerUseTarget struct {
+	UserID               uint
+	DeviceID, DeviceUUID model.DeviceIdentity
+}
+
 type computerUseQueue struct {
-	mu      sync.Mutex
-	pending map[[2]model.DeviceIdentity]*ComputerUseRequest
-	polls   map[[2]model.DeviceIdentity]time.Time
-	changed chan struct{}
+	nextSweep time.Time
+	mu        sync.Mutex
+	pending   map[ComputerUseTarget]*ComputerUseRequest
+	polls     map[ComputerUseTarget]time.Time
+	changed   chan struct{}
 }
 
 func newComputerUseQueue() *computerUseQueue {
 	return &computerUseQueue{
-		pending: make(map[[2]model.DeviceIdentity]*ComputerUseRequest),
-		polls:   make(map[[2]model.DeviceIdentity]time.Time),
+		pending: make(map[ComputerUseTarget]*ComputerUseRequest),
+		polls:   make(map[ComputerUseTarget]time.Time),
 		changed: make(chan struct{}),
 	}
 }
@@ -284,12 +290,11 @@ func validateComputerUseResponse(payload json.RawMessage, requestID computerUseI
 	return nil
 }
 
-func (q *computerUseQueue) submit(ctx context.Context, id, deviceUUID model.DeviceIdentity, callerSession, callerToken string, payload json.RawMessage) (json.RawMessage, error) {
+func (q *computerUseQueue) submit(ctx context.Context, key ComputerUseTarget, callerSession, callerToken string, payload json.RawMessage) (json.RawMessage, error) {
 	payload, notification, requestID, err := validateComputerUsePayload(payload)
 	if err != nil {
 		return nil, err
 	}
-	key := deviceKey(id, deviceUUID)
 	ctx, stop := context.WithTimeout(ctx, computerUseRequestTimeout)
 	defer stop()
 	deadline, _ := ctx.Deadline()
@@ -322,22 +327,29 @@ func (q *computerUseQueue) submit(ctx context.Context, id, deviceUUID model.Devi
 	}
 }
 
-func (q *computerUseQueue) recordPoll(id, deviceUUID model.DeviceIdentity, now time.Time) {
+func (q *computerUseQueue) recordPoll(key ComputerUseTarget, now time.Time) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.polls[deviceKey(id, deviceUUID)] = now
+	if !now.Before(q.nextSweep) {
+		for target, last := range q.polls {
+			if now.Sub(last) >= computerUseOnlineWindow {
+				delete(q.polls, target)
+			}
+		}
+		q.nextSweep = now.Add(computerUseOnlineWindow)
+	}
+	q.polls[key] = now
 }
 
-func (q *computerUseQueue) online(id, deviceUUID model.DeviceIdentity, now time.Time) bool {
+func (q *computerUseQueue) online(key ComputerUseTarget, now time.Time) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	return now.Sub(q.polls[deviceKey(id, deviceUUID)]) < computerUseOnlineWindow
+	return now.Sub(q.polls[key]) < computerUseOnlineWindow
 }
 
-func (q *computerUseQueue) deliveryDeadline(id, deviceUUID model.DeviceIdentity, request *ComputerUseRequest) time.Time {
+func (q *computerUseQueue) deliveryDeadline(key ComputerUseTarget, request *ComputerUseRequest) time.Time {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	key := deviceKey(id, deviceUUID)
 	if q.pending[key] != request || request.ctx.Err() != nil {
 		return time.Time{}
 	}
@@ -349,8 +361,7 @@ func (q *computerUseQueue) deliveryDeadline(id, deviceUUID model.DeviceIdentity,
 	return request.deadline
 }
 
-func (q *computerUseQueue) poll(ctx context.Context, id, deviceUUID model.DeviceIdentity, workerID uuid.UUID) (*ComputerUseRequest, error) {
-	key := deviceKey(id, deviceUUID)
+func (q *computerUseQueue) poll(ctx context.Context, key ComputerUseTarget, workerID uuid.UUID) (*ComputerUseRequest, error) {
 	deadline := time.NewTimer(computerUsePollTimeout)
 	defer deadline.Stop()
 	for {
@@ -378,8 +389,7 @@ func (q *computerUseQueue) poll(ctx context.Context, id, deviceUUID model.Device
 	}
 }
 
-func (q *computerUseQueue) complete(id, deviceUUID model.DeviceIdentity, workerID uuid.UUID, requestID string, payload json.RawMessage) error {
-	key := deviceKey(id, deviceUUID)
+func (q *computerUseQueue) complete(key ComputerUseTarget, workerID uuid.UUID, requestID string, payload json.RawMessage) error {
 	q.mu.Lock()
 	request := q.pending[key]
 	match := request != nil && request.ID == requestID && request.workerID == workerID
@@ -405,8 +415,7 @@ func (q *computerUseQueue) complete(id, deviceUUID model.DeviceIdentity, workerI
 	return nil
 }
 
-func (q *computerUseQueue) cancel(id, deviceUUID model.DeviceIdentity, workerID uuid.UUID, requestID string, reason error) error {
-	key := deviceKey(id, deviceUUID)
+func (q *computerUseQueue) cancel(key ComputerUseTarget, workerID uuid.UUID, requestID string, reason error) error {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	request := q.pending[key]
@@ -418,24 +427,21 @@ func (q *computerUseQueue) cancel(id, deviceUUID model.DeviceIdentity, workerID 
 	return nil
 }
 
-func deviceKey(id, uuid model.DeviceIdentity) [2]model.DeviceIdentity {
-	return [2]model.DeviceIdentity{id, uuid}
-}
-
-func (ps *PeerService) ComputerUseAccess(user *model.User, id, uuid model.DeviceIdentity) error {
+func computerUsePeer(user *model.User, id, uuid model.DeviceIdentity) (*model.Peer, error) {
 	if user == nil || user.Id == 0 || user.Status != model.COMMON_STATUS_ENABLE || id == "" || uuid == "" {
-		return ErrComputerUseForbidden
+		return nil, ErrComputerUseForbidden
 	}
 	var peer model.Peer
-	device := registeredComputerUseDevice(id, uuid)
-	if device == nil || (user.Id != device.OwnerID && (user.IsAdmin == nil || !*user.IsAdmin)) {
-		return ErrComputerUseForbidden
+	err := DB.Select("row_id", "user_id", "computer_use_public_key").
+		Where("id = ? AND uuid = ? AND user_id = ? AND identity_confirmed = TRUE", id, uuid, user.Id).
+		Take(&peer).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrComputerUseForbidden
 	}
-	query := DB.Where("id = ? AND uuid = ? AND user_id = ? AND identity_confirmed = TRUE", id, uuid, device.OwnerID)
-	if err := query.First(&peer).Error; err != nil {
-		return ErrComputerUseForbidden
+	if err != nil {
+		return nil, ErrComputerUseUnavailable
 	}
-	return nil
+	return &peer, nil
 }
 
 func (r *ComputerUseRequest) CheckCallerAccess(id, deviceUUID model.DeviceIdentity) error {
@@ -444,28 +450,49 @@ func (r *ComputerUseRequest) CheckCallerAccess(id, deviceUUID model.DeviceIdenti
 
 func CheckComputerUseCallerAccess(token string, id, deviceUUID model.DeviceIdentity) error {
 	user, _ := AllService.UserService.InfoByAccessToken(token)
-	return AllService.PeerService.ComputerUseAccess(user, id, deviceUUID)
+	_, err := computerUsePeer(user, id, deviceUUID)
+	return err
 }
 
-func registeredComputerUseDevice(id, deviceUUID model.DeviceIdentity) *config.ComputerUseDevice {
-	for _, device := range Config.Capylink.ComputerUseDevices {
-		if device.ID == string(id) && device.UUID == string(deviceUUID) {
-			return &device
+func computerUseWorker(token string, id, uuid model.DeviceIdentity) (*model.Peer, error) {
+	user, session := AllService.UserService.InfoByAccessToken(token)
+	if session.DeviceId != id || session.DeviceUuid != uuid {
+		return nil, ErrComputerUseForbidden
+	}
+	return computerUsePeer(user, id, uuid)
+}
+
+func ComputerUseDeviceProof(token string, id, uuid model.DeviceIdentity, operation, offeredKey, timestamp, proof string, body []byte) error {
+	peer, err := computerUseWorker(token, id, uuid)
+	if err != nil {
+		return err
+	}
+	key := peer.ComputerUsePublicKey
+	if operation == "poll" {
+		if key != "" && key != offeredKey {
+			return ErrComputerUseForbidden
+		}
+		key = offeredKey
+	}
+	publicKey, err := base64.StdEncoding.Strict().DecodeString(key)
+	if err != nil || len(publicKey) != ed25519.PublicKeySize || base64.StdEncoding.EncodeToString(publicKey) != key {
+		return ErrComputerUseForbidden
+	}
+	if err := verifyComputerUseDeviceProof(publicKey, token, operation, timestamp, proof, body, time.Now().Unix()); err != nil {
+		return err
+	}
+	if peer.ComputerUsePublicKey == "" {
+		// 只有已登录该设备的会话首次签名成功后才能绑定，后续轮询不得覆盖。
+		result := DB.Model(&model.Peer{}).Where("row_id = ? AND user_id = ? AND identity_confirmed = TRUE AND computer_use_public_key = ''", peer.RowId, peer.UserId).
+			UpdateColumn("computer_use_public_key", key)
+		if result.Error != nil {
+			return ErrComputerUseUnavailable
+		}
+		if result.RowsAffected == 0 {
+			return CheckComputerUseWorker(token, id, uuid, key)
 		}
 	}
 	return nil
-}
-
-func ComputerUseDeviceProof(token string, id, deviceUUID model.DeviceIdentity, operation, timestamp, proof string, body []byte) error {
-	device := registeredComputerUseDevice(id, deviceUUID)
-	if device == nil {
-		return ErrComputerUseForbidden
-	}
-	publicKey, err := base64.StdEncoding.Strict().DecodeString(device.PublicKey)
-	if err != nil || len(publicKey) != ed25519.PublicKeySize {
-		return ErrComputerUseForbidden
-	}
-	return verifyComputerUseDeviceProof(publicKey, token, operation, timestamp, proof, body, time.Now().Unix())
 }
 
 func verifyComputerUseDeviceProof(key ed25519.PublicKey, token, operation, timestamp, proof string, body []byte, now int64) error {
@@ -485,52 +512,42 @@ func verifyComputerUseDeviceProof(key ed25519.PublicKey, token, operation, times
 	return nil
 }
 
-func (us *UserService) ComputerUseDeviceSession(token string, id, uuid model.DeviceIdentity) error {
-	device := registeredComputerUseDevice(id, uuid)
-	if device == nil {
-		return ErrComputerUseForbidden
-	}
-	user, session := us.InfoByAccessToken(token)
-	if user.Id != device.OwnerID || !us.CheckUserEnable(user) || session.DeviceId != id || session.DeviceUuid != uuid {
-		return ErrComputerUseForbidden
-	}
-	var count int64
-	if err := DB.Model(&model.Peer{}).
-		Where("id = ? AND uuid = ? AND user_id = ? AND identity_confirmed = TRUE", id, uuid, session.UserId).
-		Count(&count).Error; err != nil {
+func CheckComputerUseWorker(token string, id, uuid model.DeviceIdentity, key string) error {
+	peer, err := computerUseWorker(token, id, uuid)
+	if err != nil {
 		return err
 	}
-	if count != 1 {
+	if key == "" || peer.ComputerUsePublicKey != key {
 		return ErrComputerUseForbidden
 	}
 	return nil
 }
 
-func SubmitComputerUse(ctx context.Context, id, deviceUUID model.DeviceIdentity, token string, callerSession uuid.UUID, payload json.RawMessage) (json.RawMessage, error) {
-	if !computerUseRequests.online(id, deviceUUID, time.Now()) {
+func SubmitComputerUse(ctx context.Context, key ComputerUseTarget, token string, callerSession uuid.UUID, payload json.RawMessage) (json.RawMessage, error) {
+	if !computerUseRequests.online(key, time.Now()) {
 		return nil, ErrComputerUseOffline
 	}
 	session := sha256.Sum256(append(callerSession[:], token...))
-	return computerUseRequests.submit(ctx, id, deviceUUID, fmt.Sprintf("%x", session), token, payload)
+	return computerUseRequests.submit(ctx, key, fmt.Sprintf("%x", session), token, payload)
 }
 
-func PollComputerUse(ctx context.Context, id, deviceUUID model.DeviceIdentity, workerID uuid.UUID) (*ComputerUseRequest, error) {
-	computerUseRequests.recordPoll(id, deviceUUID, time.Now())
-	return computerUseRequests.poll(ctx, id, deviceUUID, workerID)
+func PollComputerUse(ctx context.Context, key ComputerUseTarget, workerID uuid.UUID) (*ComputerUseRequest, error) {
+	computerUseRequests.recordPoll(key, time.Now())
+	return computerUseRequests.poll(ctx, key, workerID)
 }
 
-func ComputerUseDeliveryDeadline(id, deviceUUID model.DeviceIdentity, request *ComputerUseRequest) time.Time {
-	return computerUseRequests.deliveryDeadline(id, deviceUUID, request)
+func ComputerUseDeliveryDeadline(key ComputerUseTarget, request *ComputerUseRequest) time.Time {
+	return computerUseRequests.deliveryDeadline(key, request)
 }
 
-func CompleteComputerUse(id, deviceUUID model.DeviceIdentity, workerID uuid.UUID, requestID string, payload json.RawMessage) error {
-	return computerUseRequests.complete(id, deviceUUID, workerID, requestID, payload)
+func CompleteComputerUse(key ComputerUseTarget, workerID uuid.UUID, requestID string, payload json.RawMessage) error {
+	return computerUseRequests.complete(key, workerID, requestID, payload)
 }
 
-func CancelComputerUse(id, deviceUUID model.DeviceIdentity, workerID uuid.UUID, requestID string) error {
-	return computerUseRequests.cancel(id, deviceUUID, workerID, requestID, ErrComputerUseCanceled)
+func CancelComputerUse(key ComputerUseTarget, workerID uuid.UUID, requestID string) error {
+	return computerUseRequests.cancel(key, workerID, requestID, ErrComputerUseCanceled)
 }
 
-func RejectComputerUse(id, deviceUUID model.DeviceIdentity, workerID uuid.UUID, requestID string) error {
-	return computerUseRequests.cancel(id, deviceUUID, workerID, requestID, ErrComputerUseForbidden)
+func RejectComputerUse(key ComputerUseTarget, workerID uuid.UUID, requestID string) error {
+	return computerUseRequests.cancel(key, workerID, requestID, ErrComputerUseForbidden)
 }

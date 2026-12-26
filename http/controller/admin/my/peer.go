@@ -24,6 +24,7 @@ type Peer struct {
 // @Produce  json
 // @Param page query int false "页码"
 // @Param page_size query int false "页大小"
+// @Param computer_use query bool false "只返回当前账号已确认的完整设备"
 // @Param time_ago query int false "时间"
 // @Param id query string false "ID"
 // @Param hostname query string false "主机名"
@@ -41,6 +42,9 @@ func (ct *Peer) List(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
 	res, err := service.AllService.PeerService.ListWithAmbiguity(query.Page, query.PageSize, func(tx *gorm.DB) {
 		tx.Where("user_id = ?", u.Id)
+		if query.ComputerUse {
+			tx.Where("identity_confirmed = TRUE AND id <> '' AND uuid <> ''")
+		}
 		if query.TimeAgo > 0 {
 			lt := time.Now().Unix() - int64(query.TimeAgo)
 			tx.Where("last_online_time < ?", lt)

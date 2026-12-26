@@ -15,6 +15,7 @@ type ComputerUseRequest struct {
 }
 
 type ComputerUsePoll struct {
+	PublicKey  string               `json:"public_key"`
 	DeviceID   model.DeviceIdentity `json:"device_id"`
 	DeviceUUID model.DeviceIdentity `json:"device_uuid"`
 	WorkerID   uuid.UUID            `json:"worker_id"`

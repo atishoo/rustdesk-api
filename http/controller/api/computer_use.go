@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	requestform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
+	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
@@ -30,13 +31,13 @@ func bindComputerUseJSON(c *gin.Context, target any, limit int64) ([]byte, error
 	return body, json.Unmarshal(body, target)
 }
 
+func computerUseTarget(c *gin.Context, id, uuid model.DeviceIdentity) service.ComputerUseTarget {
+	return service.ComputerUseTarget{UserID: service.AllService.UserService.CurUser(c).Id, DeviceID: id, DeviceUUID: uuid}
+}
+
 func authorizeComputerUseWorker(c *gin.Context, form requestform.ComputerUsePoll, operation string, body []byte) error {
-	token := c.GetString("token")
-	if err := service.ComputerUseDeviceProof(token, form.DeviceID, form.DeviceUUID, operation,
-		c.GetHeader("X-Computer-Use-Time"), c.GetHeader("X-Computer-Use-Signature"), body); err != nil {
-		return err
-	}
-	return service.AllService.UserService.ComputerUseDeviceSession(token, form.DeviceID, form.DeviceUUID)
+	return service.ComputerUseDeviceProof(c.GetString("token"), form.DeviceID, form.DeviceUUID, operation, form.PublicKey,
+		c.GetHeader("X-Computer-Use-Time"), c.GetHeader("X-Computer-Use-Signature"), body)
 }
 
 func (h *ComputerUse) Request(c *gin.Context) {
@@ -45,13 +46,13 @@ func (h *ComputerUse) Request(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid Computer Use request"})
 		return
 	}
-	user := service.AllService.UserService.CurUser(c)
-	if err := service.AllService.PeerService.ComputerUseAccess(user, form.DeviceID, form.DeviceUUID); err != nil {
+	token := c.GetString("token")
+	if err := service.CheckComputerUseCallerAccess(token, form.DeviceID, form.DeviceUUID); err != nil {
 		computerUseError(c, err)
 		return
 	}
-	token := c.GetString("token")
-	response, err := service.SubmitComputerUse(c.Request.Context(), form.DeviceID, form.DeviceUUID,
+	target := computerUseTarget(c, form.DeviceID, form.DeviceUUID)
+	response, err := service.SubmitComputerUse(c.Request.Context(), target,
 		token, form.CallerSession, form.Request)
 	if err != nil {
 		computerUseError(c, err)
@@ -80,7 +81,8 @@ func (h *ComputerUse) Poll(c *gin.Context) {
 		computerUseError(c, err)
 		return
 	}
-	request, err := service.PollComputerUse(c.Request.Context(), form.DeviceID, form.DeviceUUID, form.WorkerID)
+	target := computerUseTarget(c, form.DeviceID, form.DeviceUUID)
+	request, err := service.PollComputerUse(c.Request.Context(), target, form.WorkerID)
 	if err != nil {
 		computerUseError(c, err)
 		return
@@ -89,19 +91,19 @@ func (h *ComputerUse) Poll(c *gin.Context) {
 		c.Status(http.StatusNoContent)
 		return
 	}
-	if err := service.AllService.UserService.ComputerUseDeviceSession(c.GetString("token"), form.DeviceID, form.DeviceUUID); err != nil {
+	if err := service.CheckComputerUseWorker(c.GetString("token"), form.DeviceID, form.DeviceUUID, form.PublicKey); err != nil {
 		if errors.Is(err, service.ErrComputerUseForbidden) {
-			_ = service.CancelComputerUse(form.DeviceID, form.DeviceUUID, form.WorkerID, request.ID)
+			_ = service.CancelComputerUse(target, form.WorkerID, request.ID)
 		}
 		computerUseError(c, err)
 		return
 	}
 	if err := request.CheckCallerAccess(form.DeviceID, form.DeviceUUID); err != nil {
-		_ = service.RejectComputerUse(form.DeviceID, form.DeviceUUID, form.WorkerID, request.ID)
+		_ = service.RejectComputerUse(target, form.WorkerID, request.ID)
 		c.Status(http.StatusNoContent)
 		return
 	}
-	deadline := service.ComputerUseDeliveryDeadline(form.DeviceID, form.DeviceUUID, request)
+	deadline := service.ComputerUseDeliveryDeadline(target, request)
 	if deadline.IsZero() {
 		c.Status(http.StatusNoContent)
 		return
@@ -121,7 +123,8 @@ func (h *ComputerUse) Result(c *gin.Context) {
 		computerUseError(c, err)
 		return
 	}
-	if err := service.CompleteComputerUse(form.DeviceID, form.DeviceUUID, form.WorkerID, form.RequestID, form.Response); err != nil {
+	target := computerUseTarget(c, form.DeviceID, form.DeviceUUID)
+	if err := service.CompleteComputerUse(target, form.WorkerID, form.RequestID, form.Response); err != nil {
 		computerUseError(c, err)
 		return
 	}
@@ -139,7 +142,8 @@ func (h *ComputerUse) Cancel(c *gin.Context) {
 		computerUseError(c, err)
 		return
 	}
-	if err := service.CancelComputerUse(form.DeviceID, form.DeviceUUID, form.WorkerID, form.RequestID); err != nil {
+	target := computerUseTarget(c, form.DeviceID, form.DeviceUUID)
+	if err := service.CancelComputerUse(target, form.WorkerID, form.RequestID); err != nil {
 		computerUseError(c, err)
 		return
 	}

@@ -103,9 +103,6 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	if _, err := rowVal.Capylink.DeviceCredentialKeyBytes(); err != nil {
 		panic(err)
 	}
-	if err := rowVal.Capylink.ValidateComputerUseDevices(); err != nil {
-		panic(err)
-	}
 	shareAPI := httpBaseURL("capylink.webclient-share-api-server", rowVal.Capylink.WebclientShareApiServer)
 	rowVal.Capylink.WebclientShareApiServer = strings.TrimRight(shareAPI, "/")
 	rowVal.App.AdminURL = httpBaseURL("app.admin-url", rowVal.App.AdminURL)

@@ -19,6 +19,7 @@ type PeerBatchDeleteForm struct {
 }
 
 type PeerQuery struct {
+	ComputerUse bool `form:"computer_use"`
 	PageQuery
 	CollectionId *uint  `json:"collection_id" form:"collection_id"`
 	TimeAgo      int    `json:"time_ago" form:"time_ago"`
