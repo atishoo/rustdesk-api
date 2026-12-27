@@ -117,6 +117,7 @@ func PersonalRoutes(frg *gin.RouterGroup) {
 	{
 		ab := &api.Ab{}
 		frg.POST("/ab/personal", ab.Personal)
+		frg.POST("/ab/collection", ab.CreateCollection)
 		//[method:POST] [uri:/api/ab/settings] Request
 		frg.POST("/ab/settings", ab.Settings)
 		//[method:POST] [uri:/api/ab/peers?current=1&pageSize=100&ab=1]

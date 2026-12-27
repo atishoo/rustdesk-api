@@ -194,11 +194,7 @@ func (s *AddressBookService) ListByUserId(userId, page, pageSize uint) (res *mod
 
 // AddAddressBook adds an entry once even when the native client retries.
 func (s *AddressBookService) AddAddressBook(ab *model.AddressBook) error {
-	err := s.createAddressBook(ab, true)
-	if errors.Is(err, gorm.ErrDuplicatedKey) {
-		return nil
-	}
-	return err
+	return s.createAddressBook(ab, true)
 }
 
 func (s *AddressBookService) createAddressBook(ab *model.AddressBook, fillMetadata bool) error {
@@ -721,6 +717,12 @@ func (s *AddressBookService) CollectionPeerRowIDs(collectionID uint) ([]uint, er
 	}
 	members, err := addressBookPeerRowIDs(entries)
 	return members[collectionID], err
+}
+
+func (s *AddressBookService) PersonalCollections(userID uint) ([]model.AddressBookCollection, error) {
+	var books []model.AddressBookCollection
+	err := DB.Select("id", "name").Where("user_id = ?", userID).Order("id").Find(&books).Error
+	return books, err
 }
 
 func (s *AddressBookService) ListCollection(page, pageSize uint, where func(tx *gorm.DB)) (*model.AddressBookCollectionList, error) {

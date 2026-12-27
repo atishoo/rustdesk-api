@@ -320,10 +320,42 @@ func (a *Ab) TagDel(c *gin.Context) {
 // @Security BearerAuth
 func (a *Ab) Personal(c *gin.Context) {
 	user := service.AllService.UserService.CurUser(c)
-	guid := a.ComposeGuid(user.GroupId, user.Id, 0)
+	books, err := service.AllService.AddressBookService.PersonalCollections(user.Id)
+	if err != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
+	collections := make([]gin.H, 0, len(books))
+	for _, book := range books {
+		collections = append(collections, gin.H{
+			"guid": a.ComposeGuid(user.GroupId, user.Id, book.Id),
+			"name": book.Name,
+		})
+	}
 	c.JSON(http.StatusOK, gin.H{
-		"guid": guid,
-		"name": user.Nickname,
+		"guid":        a.ComposeGuid(user.GroupId, user.Id, 0),
+		"name":        user.Nickname,
+		"collections": collections,
+	})
+}
+
+func (a *Ab) CreateCollection(c *gin.Context) {
+	var form struct {
+		Name string `json:"name"`
+	}
+	if err := c.ShouldBindJSON(&form); err != nil || strings.TrimSpace(form.Name) == "" {
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	user := service.AllService.UserService.CurUser(c)
+	book := &model.AddressBookCollection{UserId: user.Id, Name: strings.TrimSpace(form.Name)}
+	if err := service.AllService.AddressBookService.CreateCollection(book); err != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"guid": a.ComposeGuid(user.GroupId, user.Id, book.Id),
+		"name": book.Name,
 	})
 }
 
@@ -474,6 +506,10 @@ func (a *Ab) PeerAdd(c *gin.Context) {
 	ab.CollectionId = cid
 
 	err = service.AllService.AddressBookService.AddAddressBook(ab)
+	if errors.Is(err, gorm.ErrDuplicatedKey) {
+		c.JSON(http.StatusConflict, response.ErrorResponse{Error: response.TranslateMsg(c, "ItemExists")})
+		return
+	}
 	if errors.Is(err, service.ErrInvalidAddressBookTags) {
 		response.Error(c, response.TranslateMsg(c, err.Error()))
 		return
