@@ -266,16 +266,19 @@ func TestAgentToolSchemaUsesNestedFunction(t *testing.T) {
 			t.Fatalf("accepted noncanonical tool: %s", raw)
 		}
 	}
-	const macClick = `{"type":"function","function":{"name":"click","description":"Click once.","parameters":{
+	const click = `{"type":"function","function":{"name":"click","description":"Click once.","parameters":{
 		"type":"object","properties":{"element_index":{"type":"integer"},"x":{"type":"number"},"y":{"type":"number"}},
 		"required":[],"additionalProperties":false,
 		"oneOf":[{"required":["element_index"],"not":{"anyOf":[{"required":["x"]},{"required":["y"]}]}},{"required":["x","y"],"not":{"required":["element_index"]}}]
 	}}}`
 	var tool LLMTool
-	if err := json.Unmarshal([]byte(macClick), &tool); err != nil {
+	if err := json.Unmarshal([]byte(click), &tool); err != nil {
 		t.Fatal(err)
 	}
-	tools := []LLMTool{tool}
+	scroll := tool
+	scroll.Function.Name = "scroll"
+	scroll.Function.Description = "Scroll."
+	tools := []LLMTool{tool, scroll}
 	if err := validateAgentTools(tools); err != nil {
 		t.Fatal(err)
 	}
@@ -287,8 +290,11 @@ func TestAgentToolSchemaUsesNestedFunction(t *testing.T) {
 		if strings.Contains(string(data), `"oneOf"`) != (endpoint != "/messages") || !strings.Contains(string(data), `"additionalProperties":false`) || !strings.Contains(string(data), `"x":{"type":"number"}`) {
 			t.Fatalf("unexpected tool schema: %s", data)
 		}
-		if endpoint == "/messages" && !strings.Contains(string(data), "either element_index or both x and y") {
-			t.Fatal("lost exclusive click argument guidance")
+		if endpoint == "/messages" && strings.Count(string(data), "either element_index or both x and y") != len(tools) {
+			t.Fatal("lost exclusive click or scroll argument guidance")
+		}
+		if endpoint == "/responses" && strings.Count(string(data), `"strict":false`) != len(tools) {
+			t.Fatal("optional tool arguments must stay optional")
 		}
 	}
 	if tool.Function.Parameters["oneOf"] == nil {

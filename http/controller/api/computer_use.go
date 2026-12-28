@@ -163,10 +163,10 @@ func computerUseError(c *gin.Context, err error) {
 		status = http.StatusBadRequest
 	case errors.Is(err, service.ErrComputerUseForbidden):
 		status = http.StatusForbidden
-	case errors.Is(err, service.ErrComputerUseOffline):
-		status = http.StatusConflict
-	case errors.Is(err, service.ErrComputerUseBusy):
-		status = http.StatusConflict
+	case errors.Is(err, service.ErrComputerUseOffline), errors.Is(err, service.ErrComputerUseBusy):
+		// Only these conflicts are known to occur before the request enters the queue.
+		c.JSON(http.StatusConflict, gin.H{"error": err.Error(), "dispatched": false})
+		return
 	case errors.Is(err, service.ErrComputerUseCanceled):
 		status = http.StatusConflict
 	case errors.Is(err, service.ErrComputerUseNotFound):

@@ -835,7 +835,8 @@ func agentResponsesTools(tools []LLMTool) []map[string]any {
 	result := make([]map[string]any, 0, len(tools))
 	for _, tool := range tools {
 		function := tool.Function
-		result = append(result, map[string]any{"type": "function", "name": function.Name, "description": function.Description, "parameters": function.Parameters})
+		// Keep optional arguments such as display_id optional when Responses normalizes schemas.
+		result = append(result, map[string]any{"type": "function", "name": function.Name, "description": function.Description, "parameters": function.Parameters, "strict": false})
 	}
 	return result
 }
@@ -907,7 +908,7 @@ func agentAnthropicTools(tools []LLMTool) []map[string]any {
 	for _, tool := range tools {
 		function := tool.Function
 		parameters := function.Parameters
-		if function.Name == "click" && parameters["oneOf"] != nil {
+		if (function.Name == "click" || function.Name == "scroll") && parameters["oneOf"] != nil {
 			// Claude rejects a top-level oneOf. The device still validates these alternatives.
 			parameters = maps.Clone(parameters)
 			delete(parameters, "oneOf")

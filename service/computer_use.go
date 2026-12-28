@@ -23,11 +23,11 @@ import (
 
 var (
 	ErrComputerUseBusy        = errors.New("computer use session is busy")
-	ErrComputerUseOffline     = errors.New("device is offline")
+	ErrComputerUseOffline     = errors.New("目标电脑的自动化功能尚未就绪，请确认客户端已启动并登录同一账号")
 	ErrComputerUseForbidden   = errors.New("computer use access denied")
 	ErrComputerUseNotFound    = errors.New("computer use request not found")
 	ErrComputerUseCanceled    = errors.New("computer use request canceled")
-	ErrComputerUseUnavailable = errors.New("computer use service is unavailable")
+	ErrComputerUseUnavailable = errors.New("暂时无法验证设备授权，请稍后重试或联系管理员")
 	ErrComputerUseInvalid     = errors.New("invalid computer use payload")
 )
 
